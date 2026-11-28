@@ -1,12 +1,28 @@
 const interventionService = require("./intervention.service");
 const logger = require("../../utils/logger");
+const {
+    parsePagination,
+    paginationMeta,
+} = require("../../lib/pagination");
 
 // GET /interventions
 async function getInterventions(req, res) {
     try {
-        const interventions = await interventionService.getAllInterventions();
+        const { page, limit, skip } = parsePagination(req.query, {
+            defaultLimit: 50,
+        });
+        const { data, total } = await interventionService.getAllInterventions({
+            ...req.query,
+            page,
+            limit,
+            skip,
+        });
         logger.info("Fetched all interventions");
-        res.status(200).json({ success: true, data: interventions });
+        res.status(200).json({
+            success: true,
+            data,
+            pagination: paginationMeta({ page, limit, total }),
+        });
     } catch (err) {
         logger.error("Failed to get interventions:", err);
         res.status(500).json({ success: false, message: "Server error" });
@@ -34,13 +50,23 @@ async function getInterventionById(req, res) {
 // GET
 async function getPlannedInterventions(req, res){
     try{
-        const interventions = await interventionService.getPlannedInterventions();
-        if (!interventions) {
-            return res.status(404).json({ success: false, message: "No planned interventions found" });
-        }
+        const { page, limit, skip } = parsePagination(req.query, {
+            defaultLimit: 50,
+        });
+        const { data, total } =
+            await interventionService.getPlannedInterventions({
+                ...req.query,
+                page,
+                limit,
+                skip,
+            });
         logger.info("Fetched planned interventions");
-        res.status(200).json({ success: true, data: interventions });
-  
+        res.status(200).json({
+            success: true,
+            data,
+            pagination: paginationMeta({ page, limit, total }),
+        });
+
     }catch(err){
         logger.error("Failed to get planned interventions:", err);
         res.status(500).json({ success: false, message: "Server error" });
@@ -202,8 +228,21 @@ async function getMyAssignedInterventions(req, res) {
     if (!userId) return res.status(401).json({ success: false, message: "Unauthorized" });
 
     try {
-        const interventions = await interventionService.getMyAssignedInterventions(userId);
-        res.status(200).json({ success: true, data: interventions });
+        const { page, limit, skip } = parsePagination(req.query, {
+            defaultLimit: 50,
+        });
+        const { data, total } =
+            await interventionService.getMyAssignedInterventions(userId, {
+                ...req.query,
+                page,
+                limit,
+                skip,
+            });
+        res.status(200).json({
+            success: true,
+            data,
+            pagination: paginationMeta({ page, limit, total }),
+        });
     } catch (err) {
         logger.error("Assigned fetch error:", err);
         res.status(500).json({ success: false, message: "Failed to fetch assigned interventions" });
@@ -216,11 +255,39 @@ async function getMyReportedInterventions(req, res) {
     if (!userId) return res.status(401).json({ success: false, message: "Unauthorized" });
 
     try {
-        const interventions = await interventionService.getMyReportedInterventions(userId);
-        res.status(200).json({ success: true, data: interventions });
+        const { page, limit, skip } = parsePagination(req.query, {
+            defaultLimit: 50,
+        });
+        const { data, total } =
+            await interventionService.getMyReportedInterventions(userId, {
+                ...req.query,
+                page,
+                limit,
+                skip,
+            });
+        res.status(200).json({
+            success: true,
+            data,
+            pagination: paginationMeta({ page, limit, total }),
+        });
     } catch (err) {
         logger.error("Reported fetch error:", err);
         res.status(500).json({ success: false, message: "Failed to fetch reported interventions" });
+    }
+}
+
+// GET /interventions/stats - counts by status + average resolution time,
+// scoped to the caller's role.
+async function getInterventionStats(req, res) {
+    try {
+        const stats = await interventionService.getInterventionStats(req.user);
+        res.status(200).json({ success: true, data: stats });
+    } catch (err) {
+        logger.error(`Error fetching intervention statistics: ${err.message}`);
+        res.status(500).json({
+            success: false,
+            message: "Failed to retrieve intervention statistics",
+        });
     }
 }
 
@@ -238,4 +305,5 @@ module.exports = {
     getMyAssignedInterventions,
     getMyReportedInterventions,
     getPlannedInterventions,
+    getInterventionStats,
 };

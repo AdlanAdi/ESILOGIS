@@ -1,5 +1,6 @@
 // src/features/interventions/intervention.service.js
 const {
+    Prisma,
     InterventionStatus,
     InterventionType,
     InterventionPriority,
@@ -13,27 +14,84 @@ const {
     notifyTechnicianAssigned,
 } = require("../notifications/notifications.service");
 
-// Get all interventions
-// Update getAllInterventions function
-async function getAllInterventions() {
-    return await prisma.intervention.findMany({
-        where:{
-            type: InterventionType.CORRECTIVE,
-        },
-        include: {
-            reportedBy: true,
-            assignees: {
-                include: {
-                    person: true,
+// ---- List query helpers -------------------------------------------------
+// Whitelists keep user input out of Prisma's where/orderBy structure: a query
+// string can never inject an arbitrary column name or enum value.
+
+const INTERVENTION_STATUS_VALUES = new Set(Object.values(InterventionStatus));
+const INTERVENTION_PRIORITY_VALUES = new Set(
+    Object.values(InterventionPriority)
+);
+
+const INTERVENTION_SORT_FIELDS = new Set([
+    "createdAt",
+    "updatedAt",
+    "status",
+    "priority",
+]);
+
+const INTERVENTION_LIST_INCLUDE = {
+    reportedBy: true,
+    assignees: { include: { person: true } },
+    equipment: true,
+    location: true,
+};
+
+function buildInterventionWhere({ status, priority, search } = {}) {
+    const where = {};
+
+    if (status && INTERVENTION_STATUS_VALUES.has(status)) {
+        where.status = status;
+    }
+    if (priority && INTERVENTION_PRIORITY_VALUES.has(priority)) {
+        where.priority = priority;
+    }
+
+    const term = typeof search === "string" ? search.trim() : "";
+    if (term) {
+        where.OR = [
+            { description: { contains: term, mode: "insensitive" } },
+            {
+                equipment: {
+                    inventoryCode: { contains: term, mode: "insensitive" },
                 },
             },
-            equipment: true,
-            location: true,
-        },
-        orderBy: {
-            createdAt: "desc",
-        },
-    });
+            { location: { name: { contains: term, mode: "insensitive" } } },
+        ];
+    }
+
+    return where;
+}
+
+function buildInterventionOrderBy(sort, dir) {
+    const field = INTERVENTION_SORT_FIELDS.has(sort) ? sort : "createdAt";
+    return { [field]: dir === "asc" ? "asc" : "desc" };
+}
+
+// Fetch one page plus the total row count in parallel.
+async function findInterventionsPage({ where, page, limit, skip, sort, dir }) {
+    const [data, total] = await Promise.all([
+        prisma.intervention.findMany({
+            where,
+            include: INTERVENTION_LIST_INCLUDE,
+            orderBy: buildInterventionOrderBy(sort, dir),
+            skip,
+            take: limit,
+        }),
+        prisma.intervention.count({ where }),
+    ]);
+
+    return { data, total };
+}
+
+// Get all corrective interventions (admin)
+async function getAllInterventions(query = {}) {
+    const where = {
+        type: InterventionType.CORRECTIVE,
+        ...buildInterventionWhere(query),
+    };
+
+    return findInterventionsPage({ ...query, where });
 }
 
 // Get intervention by ID
@@ -63,23 +121,13 @@ async function getInterventionById(interventionId) {
     });
 }
 
-async function getPlannedInterventions() {
-    return await prisma.intervention.findMany({
-        where: {
-            type: InterventionType.PREVENTIVE,
-        },
-        include: {
+async function getPlannedInterventions(query = {}) {
+    const where = {
+        type: InterventionType.PREVENTIVE,
+        ...buildInterventionWhere(query),
+    };
 
-            reportedBy: true,
-            assignees: {
-                include: {
-                    person: true,
-                },
-            },
-            equipment: true,
-            location: true,
-        }
-    })
+    return findInterventionsPage({ ...query, where });
 }
 
 // Create an intervention
@@ -796,7 +844,7 @@ async function resolveIntervention(interventionId, resolutionData, userId) {
 }
 
 // Get interventions assigned to a user
-async function getMyAssignedInterventions(userId) {
+async function getMyAssignedInterventions(userId, query = {}) {
     // First get the person_id associated with this user account
     const person = await prisma.person.findUnique({
         where: {
@@ -808,41 +856,119 @@ async function getMyAssignedInterventions(userId) {
         throw new Error("No person profile found for this user");
     }
 
-    // Get all interventions assigned to this person
-    return await prisma.intervention.findMany({
-        where: {
-            assignees: {
-                some: {
-                    personId: person.id,
-                },
+    const where = {
+        assignees: {
+            some: {
+                personId: person.id,
             },
         },
-        include: {
-            location: true,
-            equipment: true,
-            reportedBy: true,
-            assignees: { include: { person: true } },
-        },
-        orderBy: {
-            createdAt: "desc",
-        },
-    });
+        ...buildInterventionWhere(query),
+    };
+
+    return findInterventionsPage({ ...query, where });
 }
 
 // Get interventions reported by a user
-async function getMyReportedInterventions(userId) {
-    return await prisma.intervention.findMany({
-        where: {
-            reportedById: userId,
-        },
-        include: {
-            location: true,
-            equipment: true,
-        },
-        orderBy: {
-            createdAt: "desc",
-        },
-    });
+async function getMyReportedInterventions(userId, query = {}) {
+    const where = {
+        reportedById: userId,
+        ...buildInterventionWhere(query),
+    };
+
+    return findInterventionsPage({ ...query, where });
+}
+
+// ---- Dashboard statistics ---------------------------------------------
+// Counts are grouped in the database and the average resolution time is a
+// single SQL aggregate. Both replace the dashboard's client-side counting
+// over full lists, which breaks once those lists are paginated.
+
+function emptyInterventionStats() {
+    const byStatus = {};
+    for (const status of Object.values(InterventionStatus)) {
+        byStatus[status] = 0;
+    }
+    return { total: 0, byStatus, avgResolutionMinutes: 0 };
+}
+
+async function averageResolutionMinutes({ role, userId, personId }) {
+    const conditions = [
+        Prisma.sql`status = 'COMPLETED'`,
+        Prisma.sql`resolved_at IS NOT NULL`,
+    ];
+
+    if (role === Role.ADMIN) {
+        conditions.push(Prisma.sql`type = 'CORRECTIVE'`);
+    } else if (role === Role.TECHNICIAN) {
+        if (!personId) return 0;
+        conditions.push(
+            Prisma.sql`intervention_id IN (
+                SELECT intervention_id FROM intervention_assignment
+                WHERE person_id = ${personId}
+            )`
+        );
+    } else {
+        conditions.push(Prisma.sql`reported_by_user_id = ${userId}`);
+    }
+
+    const [row] = await prisma.$queryRaw(
+        Prisma.sql`SELECT AVG(EXTRACT(EPOCH FROM (resolved_at - created_at)) / 60)::float AS avg_minutes
+                   FROM intervention
+                   WHERE ${Prisma.join(conditions, " AND ")}`
+    );
+
+    return row?.avg_minutes ?? 0;
+}
+
+async function getInterventionStats(user = {}) {
+    const { id: userId, role } = user;
+
+    // Same scoping as the list endpoints the dashboard used to call.
+    let where;
+    let personId = null;
+
+    if (role === Role.ADMIN) {
+        where = { type: InterventionType.CORRECTIVE };
+    } else if (role === Role.TECHNICIAN) {
+        const person = await prisma.person.findUnique({
+            where: { userAccountId: userId },
+            select: { id: true },
+        });
+        if (!person) return emptyInterventionStats();
+
+        personId = person.id;
+        where = { assignees: { some: { personId: person.id } } };
+    } else if (role === Role.USER) {
+        where = { reportedById: userId };
+    } else {
+        return emptyInterventionStats();
+    }
+
+    const [groups, avgMinutes] = await Promise.all([
+        prisma.intervention.groupBy({
+            by: ["status"],
+            where,
+            _count: { _all: true },
+        }),
+        averageResolutionMinutes({ role, userId, personId }),
+    ]);
+
+    const byStatus = {};
+    for (const status of Object.values(InterventionStatus)) {
+        byStatus[status] = 0;
+    }
+
+    let total = 0;
+    for (const group of groups) {
+        byStatus[group.status] = group._count._all;
+        total += group._count._all;
+    }
+
+    return {
+        total,
+        byStatus,
+        avgResolutionMinutes: Math.round(avgMinutes),
+    };
 }
 
 module.exports = {
@@ -859,4 +985,5 @@ module.exports = {
     pauseIntervention,
     resumeIntervention,
     getPlannedInterventions,
+    getInterventionStats,
 };

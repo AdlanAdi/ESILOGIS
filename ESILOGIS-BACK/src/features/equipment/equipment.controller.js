@@ -1,5 +1,9 @@
 const equipmentService = require("./equipment.service");
 const logger = require("../../utils/logger");
+const {
+    parsePagination,
+    paginationMeta,
+} = require("../../lib/pagination");
 
 // Create Equipment
 async function createEquipment(req, res) {
@@ -33,16 +37,25 @@ async function createEquipment(req, res) {
     }
 }
 
-// Get All Equipments
+// Get All Equipments (paginated)
 async function getEquipments(req, res) {
     try {
-        const equipments = await equipmentService.getEquipments();
+        const { page, limit, skip } = parsePagination(req.query, {
+            defaultLimit: 50,
+        });
+        const { data, total } = await equipmentService.getEquipments({
+            ...req.query,
+            page,
+            limit,
+            skip,
+        });
         logger.info("Equipment list retrieved successfully");
 
         return res.status(200).json({
             success: true,
             message: "Equipment list retrieved successfully",
-            data: equipments,
+            data,
+            pagination: paginationMeta({ page, limit, total }),
         });
     } catch (error) {
         logger.error(`Error fetching equipment list: ${error.message}`);
@@ -145,11 +158,15 @@ async function updateEquipment(req, res) {
 async function getEquipmentsByLocationId(req, res) {
     try {
         const locationId = parseInt(req.params.id);
-        const equipments = await equipmentService.getEquipmentsByLocationId(
-            locationId
+        const { page, limit, skip } = parsePagination(req.query, {
+            defaultLimit: 50,
+        });
+        const { data, total } = await equipmentService.getEquipmentsByLocationId(
+            locationId,
+            { ...req.query, page, limit, skip }
         );
 
-        if (!equipments || equipments.length === 0) {
+        if (!data || data.length === 0) {
             logger.warn(`No equipment found for location: ${locationId}`);
             return res.status(404).json({
                 success: false,
@@ -161,7 +178,8 @@ async function getEquipmentsByLocationId(req, res) {
         return res.status(200).json({
             success: true,
             message: "Equipments retrieved successfully",
-            data: equipments,
+            data,
+            pagination: paginationMeta({ page, limit, total }),
         });
     } catch (error) {
         logger.error(
@@ -174,6 +192,26 @@ async function getEquipmentsByLocationId(req, res) {
     }
 }
 
+// Get equipment counts by status
+async function getEquipmentStats(req, res) {
+    try {
+        const stats = await equipmentService.getEquipmentStats();
+        logger.info("Equipment statistics retrieved successfully");
+
+        return res.status(200).json({
+            success: true,
+            message: "Equipment statistics retrieved successfully",
+            data: stats,
+        });
+    } catch (error) {
+        logger.error(`Error fetching equipment statistics: ${error.message}`);
+        return res.status(500).json({
+            success: false,
+            message: "Failed to retrieve equipment statistics",
+        });
+    }
+}
+
 module.exports = {
     createEquipment,
     getEquipments,
@@ -181,4 +219,5 @@ module.exports = {
     deleteEquipment,
     updateEquipment,
     getEquipmentsByLocationId,
+    getEquipmentStats,
 };

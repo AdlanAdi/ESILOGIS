@@ -91,6 +91,21 @@ router.get(
 
 router.get("/planned", authenticate, restrictTo(Role.ADMIN), interventionController.getPlannedInterventions);
 
+/**
+ * @swagger
+ * /api/intervention/stats:
+ *   get:
+ *     summary: Counts by status and average resolution time for the caller's scope
+ *     tags: [Interventions]
+ *     security:
+ *       - bearerAuth: []
+ *     responses:
+ *       200:
+ *         description: Totals, per-status counts and average resolution time in minutes
+ */
+// Must be declared before "/:id" or Express treats "stats" as an id.
+router.get("/stats", authenticate, interventionController.getInterventionStats);
+
 
 /**
  * @swagger

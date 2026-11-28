@@ -77,6 +77,25 @@ equipmentRouter.get("/", authenticate, equipmentController.getEquipments);
 
 /**
  * @swagger
+ * /api/equipment/stats:
+ *   get:
+ *     summary: Equipment counts grouped by status
+ *     tags: [Equipments]
+ *     security:
+ *       - bearerAuth: []
+ *     responses:
+ *       200:
+ *         description: Totals and per-status counts
+ */
+// Must be declared before "/:id" or Express treats "stats" as an id.
+equipmentRouter.get(
+    "/stats",
+    authenticate,
+    equipmentController.getEquipmentStats
+);
+
+/**
+ * @swagger
  * /api/equipment/{id}:
  *   get:
  *     summary: Get equipment by ID
