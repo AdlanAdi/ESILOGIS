@@ -37,7 +37,7 @@ const INTERVENTION_LIST_INCLUDE = {
     location: true,
 };
 
-function buildInterventionWhere({ status, priority, search } = {}) {
+function buildInterventionWhere({ status, priority, search, excludeStatus } = {}) {
     const where = {};
 
     if (status && INTERVENTION_STATUS_VALUES.has(status)) {
@@ -45,6 +45,16 @@ function buildInterventionWhere({ status, priority, search } = {}) {
     }
     if (priority && INTERVENTION_PRIORITY_VALUES.has(priority)) {
         where.priority = priority;
+    }
+
+    // Comma-separated list, e.g. ?excludeStatus=COMPLETED,CANCELLED. Used by
+    // lists that only show still-open work, so paging totals stay honest.
+    const excluded = String(excludeStatus ?? "")
+        .split(",")
+        .map((value) => value.trim())
+        .filter((value) => INTERVENTION_STATUS_VALUES.has(value));
+    if (excluded.length > 0 && !where.status) {
+        where.status = { notIn: excluded };
     }
 
     const term = typeof search === "string" ? search.trim() : "";

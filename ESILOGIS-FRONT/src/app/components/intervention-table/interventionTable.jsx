@@ -18,14 +18,28 @@ export default function TaskTable({
   onDeleteIntervention = async (ids) => console.log("Delete interventions:", ids),
   // Optional customization props
   addTaskLink = "../../admin/assigne-intervention",
-  loadingData = false
+  loadingData = false,
+  // Server-driven mode. When onPageChange is provided the parent owns paging
+  // and filtering, so search/priority go to the API instead of being applied
+  // to whichever page of rows is loaded.
+  onPageChange = null,
+  search: searchProp,
+  setSearch: setSearchProp,
+  filterPriority: filterPriorityProp,
+  setFilterPriority: setFilterPriorityProp,
 }) {
   const [data, setData] = useState([]);
   const [filteredData, setFilteredData] = useState([]);
   const [selectedRows, setSelectedRows] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [search, setSearch] = useState("");
-  const [filterPriority, setFilterPriority] = useState("All");
+  const [searchState, setSearchState] = useState("");
+  const [filterPriorityState, setFilterPriorityState] = useState("All");
+
+  const serverFiltered = Boolean(onPageChange);
+  const search = searchProp ?? searchState;
+  const setSearch = setSearchProp ?? setSearchState;
+  const filterPriority = filterPriorityProp ?? filterPriorityState;
+  const setFilterPriority = setFilterPriorityProp ?? setFilterPriorityState;
   const [menuOpen, setMenuOpen] = useState(null);
   const [menuPosition, setMenuPosition] = useState({ top: 0, left: 0 });
   const [priorityModalOpen, setPriorityModalOpen] = useState(false);
@@ -364,6 +378,21 @@ export default function TaskTable({
 
   // Filtering effect - removed status filtering
   useEffect(() => {
+    // Server mode: the API already applied search/priority. Only the
+    // day-of-week filter has no server equivalent, so it stays local.
+    if (serverFiltered) {
+      let filtered = data;
+      if (selectedDate) {
+        const selectedDayName = format(selectedDate, 'EEEE');
+        filtered = filtered.filter((item) => {
+          const itemDay = item.dateTime.split(',')[0].trim();
+          return itemDay.toLowerCase() === selectedDayName.toLowerCase();
+        });
+      }
+      setFilteredData(filtered);
+      return;
+    }
+
     let filtered = data;
 
     // General search across all fields
@@ -398,7 +427,7 @@ export default function TaskTable({
     }
 
     setFilteredData(filtered);
-  }, [search, filterPriority, data, selectedDate]);
+  }, [search, filterPriority, data, selectedDate, serverFiltered]);
 
   // Click outside handler for date picker
   useEffect(() => {

@@ -1,13 +1,18 @@
 // src/lib/api.js — Single fetch wrapper for all table/API calls.
 // - Base URL from env (defaults to http://localhost:3001)
-// - Auto-attaches Bearer token from localStorage
-// - JSON request/response, throws normalized error on non-2xx
+// - Auto-attaches the Bearer token from sessionStorage (the store the app uses)
+// - JSON request/response, throws a normalized error on non-2xx
 
 const API_BASE = process.env.NEXT_PUBLIC_API_BASE ?? "http://localhost:3001";
 
 function getToken() {
     if (typeof window === "undefined") return null;
-    return localStorage.getItem("token");
+    // The login flow writes to sessionStorage; localStorage is kept as a
+    // fallback so older tabs that still hold a token keep working.
+    return (
+        sessionStorage.getItem("token") ??
+        localStorage.getItem("token")
+    );
 }
 
 function buildHeaders(customHeaders = {}) {
@@ -17,23 +22,19 @@ function buildHeaders(customHeaders = {}) {
     return headers;
 }
 
-function parseError(response) {
-    const status = response.status;
-    let message = "Request failed";
-    return response
-        .json()
-        .then((data) => {
-            message = data?.message || data?.error || message;
-            const err = new Error(message);
-            err.status = status;
-            err.data = data;
-            throw err;
-        })
-        .catch(() => {
-            const err = new Error(message);
-            err.status = status;
-            throw err;
-        });
+async function throwForResponse(response) {
+    let message = `Request failed (${response.status})`;
+    let data = null;
+    try {
+        data = await response.json();
+        message = data?.message || data?.error || message;
+    } catch {
+        // Non-JSON error body (proxy, gateway, etc.) — keep the status message.
+    }
+    const err = new Error(message);
+    err.status = response.status;
+    err.data = data;
+    throw err;
 }
 
 /**
@@ -43,25 +44,20 @@ function parseError(response) {
  * @returns {Promise<any>} parsed JSON data
  */
 export async function apiRequest(path, options = {}) {
-    const url = `${API_BASE}${path}`;
-    const response = await fetch(url, {
+    const response = await fetch(`${API_BASE}${path}`, {
         ...options,
         headers: buildHeaders(options.headers),
     });
 
     if (!response.ok) {
-        await parseError(response);
+        await throwForResponse(response);
     }
 
-    // 204 No Content
     if (response.status === 204) return null;
 
     return response.json();
 }
 
-/**
- * Convenience helpers
- */
 export const api = {
     get: (path) => apiRequest(path, { method: "GET" }),
     post: (path, body) =>
@@ -74,7 +70,7 @@ export const api = {
 };
 
 /**
- * Build a query string from an object, skipping undefined/null/empty.
+ * Build a query string from an object, skipping undefined/null/empty values.
  * @param {Record<string, any>} params
  * @returns {string} "?key=val&..." or ""
  */

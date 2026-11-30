@@ -18,14 +18,26 @@ export default function InterventionsTablePhone({
   onDeleteIntervention = async (ids) => console.log("Delete interventions:", ids),
   // Optional customization props
   addTaskLink = "../../admin/assigne-intervention",
-  loadingData = false
+  loadingData = false,
+  // Server-driven mode: parent owns paging and filtering.
+  onPageChange = null,
+  search: searchProp,
+  setSearch: setSearchProp,
+  filterPriority: filterPriorityProp,
+  setFilterPriority: setFilterPriorityProp,
 }) { 
     // State management
     const [data, setData] = useState([]);
-    const [search, setSearch] = useState("");
+    const [searchState, setSearchState] = useState("");
     const [selectedRows, setSelectedRows] = useState([]);
     const [filterStatus, setFilterStatus] = useState("All");
-    const [filterPriority, setFilterPriority] = useState("All");
+    const [filterPriorityState, setFilterPriorityState] = useState("All");
+
+    const serverFiltered = Boolean(onPageChange);
+    const search = searchProp ?? searchState;
+    const setSearch = setSearchProp ?? setSearchState;
+    const filterPriority = filterPriorityProp ?? filterPriorityState;
+    const setFilterPriority = setFilterPriorityProp ?? setFilterPriorityState;
     const [selectedDate, setSelectedDate] = useState(null);
     const [isDatePickerOpen, setIsDatePickerOpen] = useState(false);
     const [isFilterOpen, setIsFilterOpen] = useState(false);
@@ -265,6 +277,24 @@ export default function InterventionsTablePhone({
     // Filter interventions based on search, date, status, and priority
     useEffect(() => {
         let filtered = [...data];
+
+        // Server mode: the API already applied search/priority. Status and the
+        // day-of-week filter have no server parameter wired up, so they stay
+        // local (they narrow the current page).
+        if (serverFiltered) {
+            if (filterStatus !== "All") {
+                filtered = filtered.filter(item => item.status === filterStatus);
+            }
+            if (selectedDate) {
+                const selectedDayName = format(selectedDate, 'EEEE');
+                filtered = filtered.filter((item) => {
+                    const itemDay = item.dateTime.split(',')[0].trim();
+                    return itemDay.toLowerCase() === selectedDayName.toLowerCase();
+                });
+            }
+            setFilteredInterventions(filtered);
+            return;
+        }
         
         // Apply search filter
         if (search) {
@@ -301,7 +331,7 @@ export default function InterventionsTablePhone({
         }
         
         setFilteredInterventions(filtered);
-    }, [search, selectedDate, filterStatus, filterPriority, data]);
+    }, [search, selectedDate, filterStatus, filterPriority, data, serverFiltered]);
 
     return(
         <div className="interventions-mobile-container w-full bg-gray-100">

@@ -31,11 +31,28 @@ export default function WorkOrdersTable({
   onDeleteWorkOrders,
   onShowDetails,
   onEditWorkOrder,
-  isSubmitting = false
+  isSubmitting = false,
+  // Server-driven mode: parent owns page/filter state and refetches.
+  pagination = null,
+  onPageChange = null,
+  search: searchProp,
+  setSearch: setSearchProp,
+  filterStatus: filterStatusProp,
+  setFilterStatus: setFilterStatusProp,
+  filterPriority: filterPriorityProp,
+  setFilterPriority: setFilterPriorityProp,
 }) {
-  const [search, setSearch] = useState("");
-  const [filterStatus, setFilterStatus] = useState("All");
-  const [filterPriority, setFilterPriority] = useState("All");
+  const [searchState, setSearchState] = useState("");
+  const [filterStatusState, setFilterStatusState] = useState("All");
+  const [filterPriorityState, setFilterPriorityState] = useState("All");
+
+  const serverFiltered = Boolean(onPageChange);
+  const search = searchProp ?? searchState;
+  const setSearch = setSearchProp ?? setSearchState;
+  const filterStatus = filterStatusProp ?? filterStatusState;
+  const setFilterStatus = setFilterStatusProp ?? setFilterStatusState;
+  const filterPriority = filterPriorityProp ?? filterPriorityState;
+  const setFilterPriority = setFilterPriorityProp ?? setFilterPriorityState;
   const [selectedItems, setSelectedItems] = useState({});
   const [selectAll, setSelectAll] = useState(false);
   const [menuOpen, setMenuOpen] = useState(null);
@@ -321,6 +338,13 @@ export default function WorkOrdersTable({
   
   // Filter functions
   const applyFilters = (query, status, priority) => {
+    // In server mode the API already applied these filters, and searching the
+    // page we hold locally would only ever cover those rows.
+    if (serverFiltered) {
+      setFilteredWorkOrders(activeWorkOrders);
+      return;
+    }
+
     // Start with active work orders (already filtered to exclude completed and cancelled)
     let filtered = [...activeWorkOrders];
     
@@ -632,6 +656,33 @@ export default function WorkOrdersTable({
           )}
         </div>
       </div>
+
+      {/* Server-side pagination: the page fetches each page. */}
+      {pagination && onPageChange && (pagination.totalPages ?? 0) > 0 && (
+        <div className="flex items-center justify-between border-t border-gray-300 bg-gray-100 px-4 py-2 text-xs text-gray-600">
+          <span>
+            Page {pagination.page} of {pagination.totalPages} · {pagination.total} total
+          </span>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              className="rounded border border-gray-300 bg-white px-3 py-1 disabled:opacity-50"
+              disabled={pagination.page <= 1}
+              onClick={() => onPageChange(pagination.page - 1)}
+            >
+              Previous
+            </button>
+            <button
+              type="button"
+              className="rounded border border-gray-300 bg-white px-3 py-1 disabled:opacity-50"
+              disabled={pagination.page >= pagination.totalPages}
+              onClick={() => onPageChange(pagination.page + 1)}
+            >
+              Next
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

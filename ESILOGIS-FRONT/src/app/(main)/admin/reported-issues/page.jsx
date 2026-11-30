@@ -119,6 +119,23 @@ export default function InterventionsPage() {
     staffMembers: []
   });
 
+  // Server-side list state. /api/intervention is paginated (default 50, cap
+  // 100), so page/search/filters have to be sent to the API instead of
+  // filtering a downloaded array in the browser.
+  const [query, setQuery] = useState({
+    page: 1,
+    limit: 20,
+    search: "",
+    status: "All",
+    priority: "All",
+  });
+  const [pagination, setPagination] = useState({
+    page: 1,
+    limit: 20,
+    total: 0,
+    totalPages: 0,
+  });
+
   // -------------- MEMOIZED VALUES --------------
   // Pre-calculated values that don't need to be recalculated on every render
   const statusOptions = useMemo(() => ["In Progress", "Pending", "Postponed", "Completed", "Cancelled", "Denied"], []);
@@ -219,15 +236,16 @@ export default function InterventionsPage() {
   };
   
   // Add this function to your component
-  const handleExportCSV = useCallback(() => {
+  const handleExportCSV = useCallback(async () => {
     if (uiState.isSubmitting) return;
     
     try {
       setUiState(prev => ({ ...prev, isSubmitting: true }));
       showToast('Generating CSV file...', 'info');
       
-      // Convert reports data to CSV
-      const csv = convertToCSV(data.reports);
+      // Convert every matching report to CSV, not just the current page
+      const reportsForExport = await fetchAllReports();
+      const csv = convertToCSV(reportsForExport);
       
       // Create a Blob with the CSV data
       const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
@@ -257,7 +275,7 @@ export default function InterventionsPage() {
     } finally {
       setUiState(prev => ({ ...prev, isSubmitting: false }));
     }
-  }, [data.reports, showToast, uiState.isSubmitting]);
+  }, [fetchAllReports, showToast, uiState.isSubmitting]);
   
   // -------------- RESPONSIVE DESIGN --------------
   // Check for mobile view
@@ -340,12 +358,34 @@ export default function InterventionsPage() {
       
       if (!checkAuth()) return;
 
-      const result = await apiRequest('intervention');
+      const params = new URLSearchParams({
+        page: String(query.page),
+        limit: String(query.limit),
+        sort: "createdAt",
+        dir: "desc",
+      });
+      if (query.search.trim()) params.set("search", query.search.trim());
+      if (query.status !== "All") {
+        params.set("status", mapStatusToBackend(query.status));
+      }
+      if (query.priority !== "All") {
+        params.set("priority", mapPriorityToBackend(query.priority));
+      }
+
+      const result = await apiRequest(`intervention?${params.toString()}`);
       
       // Transform API data to match component format
       if (result.success && Array.isArray(result.data)) {
         const transformedData = transformInterventionData(result.data);
         setData(prev => ({ ...prev, reports: transformedData }));
+        setPagination(
+          result.pagination ?? {
+            page: query.page,
+            limit: query.limit,
+            total: result.data.length,
+            totalPages: 1,
+          }
+        );
       } else {
         throw new Error('Invalid response format from server');
       }
@@ -355,12 +395,46 @@ export default function InterventionsPage() {
     } finally {
       setUiState(prev => ({ ...prev, loading: false }));
     }
-  }, [apiRequest, checkAuth, handleApiError, transformInterventionData]);
+  }, [apiRequest, checkAuth, handleApiError, transformInterventionData, query]);
 
-  // Initial data fetch
+  // Initial data fetch, plus a short debounce so typing in the search box
+  // doesn't fire a request per keystroke.
   useEffect(() => {
-    fetchInterventions();
+    const timer = setTimeout(() => {
+      fetchInterventions();
+    }, 300);
+    return () => clearTimeout(timer);
   }, [fetchInterventions]);
+
+  // Exports must cover every row matching the current filters, not just the
+  // page that happens to be loaded.
+  const fetchAllReports = useCallback(async () => {
+    const params = new URLSearchParams({
+      page: "1",
+      limit: "100",
+      sort: "createdAt",
+      dir: "desc",
+    });
+    if (query.search.trim()) params.set("search", query.search.trim());
+    if (query.status !== "All") {
+      params.set("status", mapStatusToBackend(query.status));
+    }
+    if (query.priority !== "All") {
+      params.set("priority", mapPriorityToBackend(query.priority));
+    }
+
+    const first = await apiRequest(`intervention?${params.toString()}`);
+    let rows = Array.isArray(first.data) ? first.data : [];
+    const totalPages = first.pagination?.totalPages ?? 1;
+
+    for (let page = 2; page <= totalPages; page++) {
+      params.set("page", String(page));
+      const next = await apiRequest(`intervention?${params.toString()}`);
+      if (Array.isArray(next.data)) rows = rows.concat(next.data);
+    }
+
+    return transformInterventionData(rows);
+  }, [apiRequest, transformInterventionData, query]);
 
   // -------------- ACTION HANDLERS --------------
   
@@ -587,6 +661,9 @@ export default function InterventionsPage() {
     try {
       setUiState(prev => ({ ...prev, isSubmitting: true }));
       showToast('Generating PDF report...', 'info');
+
+      // Every row matching the current filters, not just the current page.
+      const reportsForExport = await fetchAllReports();
       
       // Create new document
       const doc = new jsPDF();
@@ -600,11 +677,11 @@ export default function InterventionsPage() {
       doc.setFontSize(10);
       doc.setTextColor(0, 0, 0);
       doc.text(`Generated on: ${new Date().toLocaleDateString()}`, 14, 30);
-      doc.text(`Total interventions: ${data.reports.length}`, 14, 35);
+      doc.text(`Total interventions: ${reportsForExport.length}`, 14, 35);
       
       // Prepare table data
       const tableColumn = ["ID", "Date", "Description", "Status", "Priority", "Location"];
-      const tableRows = data.reports.map(report => [
+      const tableRows = reportsForExport.map(report => [
         report.id,
         report.date,
         report.description?.substring(0, 30) + (report.description?.length > 30 ? '...' : ''),
@@ -630,14 +707,14 @@ export default function InterventionsPage() {
       doc.text('Summary by Status:', 14, lastY);
       
       // Count interventions by status
-      const statusCounts = data.reports.reduce((counts, report) => {
+      const statusCounts = reportsForExport.reduce((counts, report) => {
         counts[report.status] = (counts[report.status] || 0) + 1;
         return counts;
       }, {});
       
       // Add status summary table
       const statusRows = Object.entries(statusCounts).map(([status, count]) => [
-        status, count, `${Math.round((count / data.reports.length) * 100)}%`
+        status, count, `${Math.round((count / reportsForExport.length) * 100)}%`
       ]);
       
       autoTable(doc, {
@@ -658,7 +735,7 @@ export default function InterventionsPage() {
     } finally {
       setUiState(prev => ({ ...prev, isSubmitting: false }));
     }
-  }, [data.reports, showToast, uiState.isSubmitting]);
+  }, [fetchAllReports, showToast, uiState.isSubmitting]);
 
   // Destructure state for cleaner JSX
   const { isMobile, loading, error, isSubmitting, toast } = uiState;
@@ -748,6 +825,20 @@ export default function InterventionsPage() {
               priorityOptions={priorityOptions}
               availableAssignees={staffMembers}
               isProcessing={isSubmitting}
+              pagination={pagination}
+              onPageChange={(page) => setQuery(prev => ({ ...prev, page }))}
+              search={query.search}
+              setSearch={(value) =>
+                setQuery(prev => ({ ...prev, search: value, page: 1 }))
+              }
+              filterStatus={query.status}
+              setFilterStatus={(value) =>
+                setQuery(prev => ({ ...prev, status: value, page: 1 }))
+              }
+              filterPriority={query.priority}
+              setFilterPriority={(value) =>
+                setQuery(prev => ({ ...prev, priority: value, page: 1 }))
+              }
             />
           </div>
         )}

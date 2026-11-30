@@ -7,6 +7,7 @@ import {
 } from 'recharts'; 
 import { ChevronDownCircle } from 'lucide-react'; 
 import NotificationsTable from '../Tables/NotificationsTable';
+import { api } from '@/lib/api';
 
 // Colors for equipment status
 const COLORS = ['#4caf50', '#ff9800', '#f44336'];
@@ -152,7 +153,6 @@ export default function DashboardContent() {
 
       // Default data for charts if API calls fail
       let interventionsData = { data: [] };
-      let equipmentData = { data: [] };
       let techniciansData = { data: [] };
       let loadStatus = {
         interventions: true,
@@ -187,13 +187,13 @@ try {
     // Note: Role values should match exactly what's expected on the backend
     if (currentUserRole === 'ADMIN') {
       // For admin users, we should use the regular endpoint
-      interventionUrl = 'http://localhost:3001/api/intervention';
+      interventionUrl = 'http://localhost:3001/api/intervention?page=1&limit=3&sort=createdAt&dir=desc';
     } else if (currentUserRole === 'TECHNICIAN') {
       // For technicians, use the my-assigned endpoint
-      interventionUrl = 'http://localhost:3001/api/intervention/my-assigned';
+      interventionUrl = 'http://localhost:3001/api/intervention/my-assigned?page=1&limit=3&sort=createdAt&dir=desc';
     } else if (currentUserRole === 'USER') {
       // For regular users, use the my-reported endpoint
-      interventionUrl = 'http://localhost:3001/api/intervention/my-reported';
+      interventionUrl = 'http://localhost:3001/api/intervention/my-reported?page=1&limit=3&sort=createdAt&dir=desc';
     } 
     
     console.log(`Fetching interventions from: ${interventionUrl} as role: ${currentUserRole}`);
@@ -235,47 +235,9 @@ try {
   console.log('Using demo data due to exception');
 }
 
-      // Try to fetch equipment
-      try {
-        const equipmentResponse = await fetch('http://localhost:3001/api/equipment', {
-          method: 'GET',
-          headers
-        });
-
-        if (equipmentResponse.ok) {
-          equipmentData = await equipmentResponse.json();
-        } else {
-          loadStatus.equipment = false;
-          console.error(`Failed to fetch equipment: ${equipmentResponse.status}`);
-          
-          // Demo data for development
-          if (process.env.NODE_ENV === 'development') {
-            equipmentData = {
-              data: [
-                {id: 1, status: 'IN_SERVICE'},
-                {id: 2, status: 'IN_SERVICE'},
-                {id: 3, status: 'UNDER_MAINTENANCE'},
-                {id: 4, status: 'OUT_OF_SERVICE'}
-              ]
-            };
-          }
-        }
-      } catch (err) {
-        loadStatus.equipment = false;
-        console.error('Error fetching equipment:', err);
-        
-        // Demo data
-        if (process.env.NODE_ENV === 'development') {
-          equipmentData = {
-            data: [
-              {id: 1, status: 'IN_SERVICE'},
-              {id: 2, status: 'IN_SERVICE'},
-              {id: 3, status: 'UNDER_MAINTENANCE'},
-              {id: 4, status: 'OUT_OF_SERVICE'}
-            ]
-          };
-        }
-      }
+      // Equipment counts come from /api/equipment/stats below. The list
+      // endpoint is paginated, so downloading it and counting in the browser
+      // would only ever see the first page.
 
       // Try to fetch technicians - only if ADMIN role
       try {
@@ -307,20 +269,46 @@ try {
         }
       }
 
+      // Counts and averages come from the stats endpoints. The list endpoints
+      // are paginated, so counting the rows returned for one page would
+      // under-report as soon as the data grows past a page.
+      let interventionStatsData = null;
+      let equipmentStatsData = null;
+
+      try {
+        interventionStatsData = await api.get('/api/intervention/stats');
+      } catch (statsError) {
+        loadStatus.interventions = false;
+        console.error('Error fetching intervention statistics:', statsError);
+      }
+
+      try {
+        equipmentStatsData = await api.get('/api/equipment/stats');
+      } catch (statsError) {
+        loadStatus.equipment = false;
+        console.error('Error fetching equipment statistics:', statsError);
+      }
+
       setDataLoadStatus(loadStatus);
 
       // Extract data or use defaults
       const interventions = Array.isArray(interventionsData) ? interventionsData : 
                            (interventionsData.data || []);
                            
-      const equipment = equipmentData.data || [];
       const technicianCount = techniciansData.data?.length || 0;
       
       // Calculate intervention statistics (even with empty data)
-      const completed = interventions.filter(item => item.status === 'COMPLETED').length;
-      const inProgress = interventions.filter(item => item.status === 'IN_PROGRESS').length;
-      const pending = interventions.filter(item => item.status === 'PENDING').length;
-      const total = interventions.length;
+      // The list endpoints are paginated, so counts and the average come from
+      // the stats endpoints. `interventions` is only the latest page, used for
+      // the "latest interventions" widget.
+      const interventionStats = interventionStatsData?.data ?? null;
+      const equipmentTotals = equipmentStatsData?.data ?? null;
+
+      const byStatus = interventionStats?.byStatus ?? {};
+      const completed = byStatus.COMPLETED ?? 0;
+      const inProgress = byStatus.IN_PROGRESS ?? 0;
+      const pending = byStatus.PENDING ?? 0;
+      const total = interventionStats?.total ?? 0;
 
       // Get recent interventions (3 most recent)
       const sortedInterventions = [...interventions].sort((a, b) => 
@@ -330,67 +318,18 @@ try {
       setRecentInterventions(sortedInterventions);
       
       // Calculate equipment statistics
-      const inService = equipment.filter(item => item.status === 'IN_SERVICE').length;
-      const underMaintenance = equipment.filter(item => item.status === 'UNDER_MAINTENANCE').length;
-      const outOfService = equipment.filter(item => item.status === 'OUT_OF_SERVICE').length;
+      const equipmentByStatus = equipmentTotals?.byStatus ?? {};
       
       // Set equipment stats with at least empty values to render the pie chart
       setEquipmentStats([
-        { name: 'In Service', value: inService || 0 },
-        { name: 'Under Maintenance', value: underMaintenance || 0 },
-        { name: 'Out Of Service', value: outOfService || 0 }
+        { name: 'In Service', value: equipmentByStatus.IN_SERVICE ?? 0 },
+        { name: 'Under Maintenance', value: equipmentByStatus.UNDER_MAINTENANCE ?? 0 },
+        { name: 'Out Of Service', value: equipmentByStatus.OUT_OF_SERVICE ?? 0 }
       ]);
 
-      // Calculate average resolution time (in minutes)
-      // Only use completed interventions with valid timestamps
-      const resolvedInterventions = interventions.filter(item => 
-        item.status === 'COMPLETED' && item.resolvedAt && item.createdAt
-      );
-      
-      let avgTime = 0;
-      
-      if (resolvedInterventions.length > 0) {
-        // Collect all valid resolution times
-        const resolutionTimes = [];
-        
-        resolvedInterventions.forEach(item => {
-          const created = new Date(item.createdAt);
-          const resolved = new Date(item.resolvedAt);
-          
-          // Ensure both dates are valid
-          if (isNaN(created.getTime()) || isNaN(resolved.getTime())) {
-            return; // Skip invalid dates
-          }
-          
-          // Make sure resolved is after created
-          if (resolved < created) {
-            return; // Skip invalid time intervals
-          }
-          
-          const diffInMinutes = Math.floor((resolved - created) / (1000 * 60));
-          resolutionTimes.push(diffInMinutes);
-        });
-        
-        // If we have valid resolution times, calculate the average
-        if (resolutionTimes.length > 0) {
-          // Optional: Remove outliers for more accurate average
-          if (resolutionTimes.length > 3) {
-            const sortedTimes = [...resolutionTimes].sort((a, b) => a - b);
-            const median = sortedTimes[Math.floor(sortedTimes.length / 2)];
-            const outlierThreshold = median * 3; // 3x median is considered an outlier
-            
-            const filteredTimes = sortedTimes.filter(time => time <= outlierThreshold);
-            
-            if (filteredTimes.length > 0) {
-              avgTime = Math.round(filteredTimes.reduce((sum, time) => sum + time, 0) / filteredTimes.length);
-            } else {
-              avgTime = Math.round(resolutionTimes.reduce((sum, time) => sum + time, 0) / resolutionTimes.length);
-            }
-          } else {
-            avgTime = Math.round(resolutionTimes.reduce((sum, time) => sum + time, 0) / resolutionTimes.length);
-          }
-        }
-      }
+      // Average resolution time is a SQL aggregate on the server, scoped to the
+      // caller's role. Computing it here would only cover the current page.
+      const avgTime = interventionStats?.avgResolutionMinutes ?? 0;
       
       // Generate chart data based on selected time period
       generateChartData(chartTimePeriod, avgTime);
@@ -641,7 +580,7 @@ try {
         {/* Latest Interventions */}
         <div className="bg-gray-100 rounded-lg shadow-2xl">
           <div className="p-6 border-b">
-            <h3 className="text-lg font-semibold">Latest Interventions and Status Updates <span className="text-sm text-gray-500 font-normal">/ 5 of 25 new notifications</span></h3>
+            <h3 className="text-lg font-semibold">Latest Interventions and Status Updates <span className="text-sm text-gray-500 font-normal">/ {recentInterventions.length} most recent</span></h3>
           </div>
           <div className="overflow-x-auto">
             {dataLoadStatus.interventions ? (

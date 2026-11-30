@@ -255,7 +255,6 @@ export default function EquipmentTypesTable({ onAddEquipmentType, equipmentTypes
       name: "",
       cell: row => editMode === row.id ? EditButtons(row) : ActionMenu(row),
       width: "100px",
-      right: true,
     },
   ];
 

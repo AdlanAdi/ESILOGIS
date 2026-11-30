@@ -15,6 +15,21 @@ export default function InterventionsPage() {
     const [isMobile, setIsMobile] = useState(false);
     const [interventions, setInterventions] = useState([]);
     const [loading, setLoading] = useState(true);
+
+    // /api/intervention/planned is paginated, so paging/search/priority are
+    // sent to the API instead of downloading and filtering every row here.
+    const [query, setQuery] = useState({
+        page: 1,
+        limit: 20,
+        search: "",
+        priority: "All",
+    });
+    const [pagination, setPagination] = useState({
+        page: 1,
+        limit: 20,
+        total: 0,
+        totalPages: 0,
+    });
     const [toast, setToast] = useState({
         visible: false,
         message: "",
@@ -52,13 +67,27 @@ export default function InterventionsPage() {
         try {
             setLoading(true);
             
-            const response = await fetch("http://localhost:3001/api/intervention/planned", {
-                method: "GET",
-                headers: {
-                    "Content-Type": "application/json",
-                    "Authorization": `Bearer ${sessionStorage.getItem("token")}`,
-                },
+            const params = new URLSearchParams({
+                page: String(query.page),
+                limit: String(query.limit),
+                sort: "createdAt",
+                dir: "desc",
             });
+            if (query.search.trim()) params.set("search", query.search.trim());
+            if (query.priority !== "All") {
+                params.set("priority", query.priority.toUpperCase());
+            }
+
+            const response = await fetch(
+                `http://localhost:3001/api/intervention/planned?${params.toString()}`,
+                {
+                    method: "GET",
+                    headers: {
+                        "Content-Type": "application/json",
+                        "Authorization": `Bearer ${sessionStorage.getItem("token")}`,
+                    },
+                }
+            );
 
             if (!response.ok) {
                 if (response.status === 401) {
@@ -96,6 +125,14 @@ export default function InterventionsPage() {
                 }));
                 
                 setInterventions(transformedData);
+                setPagination(
+                    result.pagination ?? {
+                        page: query.page,
+                        limit: query.limit,
+                        total: transformedData.length,
+                        totalPages: 1,
+                    }
+                );
                 console.log("Transformed interventions:", transformedData);
             } else {
                 console.error("Invalid API response format:", result);
@@ -172,10 +209,19 @@ export default function InterventionsPage() {
         }
     };
 
-    // Fetch data when component mounts
+    // Refetch on mount and whenever paging/search/filters change. Debounced so
+    // typing doesn't fire a request per keystroke.
     useEffect(() => {
-        fetchInterventions();
+        const timer = setTimeout(() => {
+            fetchInterventions();
+        }, 300);
+        return () => clearTimeout(timer);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [query]);
+
+    useEffect(() => {
         fetchTechnicians();
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
     // API integration for handlers
@@ -444,6 +490,17 @@ export default function InterventionsPage() {
                             onDeleteIntervention={handleDeleteIntervention}
                             addTaskLink="/admin/new-intervention"
                             loadingData={loading}
+                            onPageChange={(page) =>
+                                setQuery((prev) => ({ ...prev, page }))
+                            }
+                            search={query.search}
+                            setSearch={(value) =>
+                                setQuery((prev) => ({ ...prev, search: value, page: 1 }))
+                            }
+                            filterPriority={query.priority}
+                            setFilterPriority={(value) =>
+                                setQuery((prev) => ({ ...prev, priority: value, page: 1 }))
+                            }
                         />
                     </div>
                 ) : (
@@ -458,7 +515,49 @@ export default function InterventionsPage() {
                             onDeleteIntervention={handleDeleteIntervention}
                             addTaskLink="/admin/new-intervention"
                             loadingData={loading}
+                            onPageChange={(page) =>
+                                setQuery((prev) => ({ ...prev, page }))
+                            }
+                            search={query.search}
+                            setSearch={(value) =>
+                                setQuery((prev) => ({ ...prev, search: value, page: 1 }))
+                            }
+                            filterPriority={query.priority}
+                            setFilterPriority={(value) =>
+                                setQuery((prev) => ({ ...prev, priority: value, page: 1 }))
+                            }
                         />
+                    </div>
+                )}
+
+                {/* Server-side pagination footer (shared by both layouts) */}
+                {(pagination.totalPages ?? 0) > 0 && (
+                    <div className="mx-4 mt-2 flex items-center justify-between rounded border border-gray-300 bg-gray-100 px-4 py-2 text-xs text-gray-600">
+                        <span>
+                            Page {pagination.page} of {pagination.totalPages} · {pagination.total} total
+                        </span>
+                        <div className="flex items-center gap-2">
+                            <button
+                                type="button"
+                                className="rounded border border-gray-300 bg-white px-3 py-1 disabled:opacity-50"
+                                disabled={pagination.page <= 1}
+                                onClick={() =>
+                                    setQuery((prev) => ({ ...prev, page: prev.page - 1 }))
+                                }
+                            >
+                                Previous
+                            </button>
+                            <button
+                                type="button"
+                                className="rounded border border-gray-300 bg-white px-3 py-1 disabled:opacity-50"
+                                disabled={pagination.page >= pagination.totalPages}
+                                onClick={() =>
+                                    setQuery((prev) => ({ ...prev, page: prev.page + 1 }))
+                                }
+                            >
+                                Next
+                            </button>
+                        </div>
                     </div>
                 )}
             </div>

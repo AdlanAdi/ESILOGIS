@@ -1,37 +1,26 @@
 // src/components/table/DataTableShell.jsx — Wrapper around react-data-table-component.
-// Provides: toolbar, search, server-side pagination, empty/error states, responsive.
+// Provides: toolbar (search, page size, refresh, filter slots), server-side
+// pagination footer, empty/error states, and consistent styling.
+//
 // Usage:
-/*
-<DataTableShell
-  title="Interventions"
-  columns={columns}
-  rows={rows}
-  total={total}
-  page={page}
-  limit={limit}
-  onPageChange={setPage}
-  onLimitChange={setLimit}
-  loading={loading}
-  error={error}
-  search={search}
-  onSearch={setSearch}
-  sort={sort}
-  dir={dir}
-  onSort={handleSort}
-  actions={(row) => [
-    { label: "Edit", onClick: () => ... },
-    { label: "Delete", danger: true, onClick: () => ... },
-  ]}
-  rowKey="id"
-  onRowClick={(row) => ...}
-/>
-*/
+//   <DataTableShell
+//     title="Equipments"
+//     columns={columns}
+//     rows={rows} total={total} page={page} limit={limit}
+//     onPageChange={setPage} onLimitChange={setLimit}
+//     loading={loading} error={error}
+//     search={search} onSearch={setSearch}
+//     sort={sort} dir={dir} onSort={setSort}
+//     onRefresh={refetch}
+//     toolbarFilters={<select .../>}
+//     toolbarActions={<Link .../>}
+//   />
 
-import React, { useMemo, useCallback } from "react";
+import React, { useCallback } from "react";
 import DataTable from "react-data-table-component";
-import { Search, ChevronDown, ChevronUp, RefreshCw } from "lucide-react";
-import { StatusBadge, StatusDot } from "./StatusBadge";
-import { RowActions, DefaultRowActions } from "./RowActions";
+import { Search, RefreshCw, Inbox, AlertTriangle } from "lucide-react";
+import { RowActions } from "./RowActions";
+import { StatusBadge } from "./StatusBadge";
 
 function Toolbar({
     title,
@@ -41,147 +30,156 @@ function Toolbar({
     onLimitChange,
     loading,
     onRefresh,
-    children, // extra buttons (e.g. "Add New")
+    toolbarFilters,
+    toolbarActions,
+    hideSearch,
 }) {
     return (
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-4 p-4 bg-white rounded-lg border border-gray-200">
-            <div className="flex items-center gap-3">
-                <h2 className="text-lg font-semibold text-gray-900">{title}</h2>
-                {children}
+        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 mb-4">
+            <div className="flex flex-wrap items-center gap-3">
+                {title && (
+                    <h2 className="text-lg font-semibold text-gray-900">{title}</h2>
+                )}
+                {toolbarFilters}
             </div>
 
-            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 w-full sm:w-auto">
-                {/* Search */}
-                <div className="relative flex-1 max-w-xs">
-                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
-                    <input
-                        type="text"
-                        placeholder="Search…"
-                        value={search}
-                        onChange={(e) => onSearch(e.target.value)}
-                        className="w-full pl-10 pr-4 py-2 text-sm border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                        aria-label="Search"
-                    />
-                </div>
+            <div className="flex flex-wrap items-center gap-2">
+                {!hideSearch && (
+                    <div className="relative">
+                        <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 pointer-events-none" />
+                        <input
+                            type="text"
+                            placeholder="Search…"
+                            value={search}
+                            onChange={(event) => onSearch?.(event.target.value)}
+                            className="w-full sm:w-56 pl-9 pr-3 py-2 text-sm border border-gray-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                            aria-label="Search"
+                        />
+                    </div>
+                )}
 
-                {/* Page size */}
-                <select
-                    value={limit}
-                    onChange={(e) => onLimitChange(Number(e.target.value))}
-                    className="px-3 py-2 text-sm border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent bg-white"
-                    aria-label="Rows per page"
-                >
-                    {[10, 20, 50, 100].map((l) => (
-                        <option key={l} value={l}>
-                            {l} / page
-                        </option>
-                    ))}
-                </select>
-
-                {/* Refresh */}
-                <button
-                    onClick={onRefresh}
-                    disabled={loading}
-                    className="px-3 py-2 text-sm border border-gray-300 rounded-lg hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1.5"
-                    aria-label="Refresh"
-                >
-                    <RefreshCw
-                        className={`w-4 h-4 ${loading ? "animate-spin" : ""}`}
-                    />
-                    <span className="hidden sm:inline">Refresh</span>
-                </button>
-            </div>
-        </div>
-    );
-}
-
-function Pagination({
-    page,
-    totalPages,
-    total,
-    limit,
-    onPageChange,
-    onLimitChange,
-}) {
-    if (totalPages <= 1) return null;
-
-    const pages = useMemo(() => {
-        const result = [];
-        const maxVisible = 5;
-        let start = Math.max(1, page - Math.floor(maxVisible / 2));
-        let end = Math.min(totalPages, start + maxVisible - 1);
-        if (end - start + 1 < maxVisible) {
-            start = Math.max(1, end - maxVisible + 1);
-        }
-        for (let i = start; i <= end; i++) result.push(i);
-        return result;
-    }, [page, totalPages]);
-
-    return (
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mt-4 p-4 bg-white rounded-lg border border-gray-200">
-            <div className="text-sm text-gray-600">
-                Showing {(page - 1) * limit + 1}–{Math.min(page * limit, total)} of {total}
-            </div>
-
-            <div className="flex items-center gap-1">
-                <button
-                    onClick={() => onPageChange(1)}
-                    disabled={page === 1}
-                    className="px-2 py-1 text-sm border border-gray-300 rounded hover:bg-gray-50 disabled:opacity-50"
-                    aria-label="First page"
-                >
-                    ««
-                </button>
-                <button
-                    onClick={() => onPageChange(page - 1)}
-                    disabled={page === 1}
-                    className="px-2 py-1 text-sm border border-gray-300 rounded hover:bg-gray-50 disabled:opacity-50"
-                    aria-label="Previous page"
-                >
-                    «
-                </button>
-
-                {pages.map((p) => (
-                    <button
-                        key={p}
-                        onClick={() => onPageChange(p)}
-                        className={`px-3 py-1 text-sm rounded ${
-                            p === page
-                                ? "bg-blue-600 text-white border-blue-600"
-                                : "border-gray-300 hover:bg-gray-50"
-                        }`}
-                        aria-current={p === page ? "page" : undefined}
+                {onLimitChange && (
+                    <select
+                        value={limit}
+                        onChange={(event) => onLimitChange(Number(event.target.value))}
+                        className="px-2 py-2 text-sm border border-gray-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+                        aria-label="Rows per page"
                     >
-                        {p}
-                    </button>
-                ))}
+                        {[10, 20, 50, 100].map((size) => (
+                            <option key={size} value={size}>
+                                {size} / page
+                            </option>
+                        ))}
+                    </select>
+                )}
 
-                <button
-                    onClick={() => onPageChange(page + 1)}
-                    disabled={page === totalPages}
-                    className="px-2 py-1 text-sm border border-gray-300 rounded hover:bg-gray-50 disabled:opacity-50"
-                    aria-label="Next page"
-                >
-                    »
-                </button>
-                <button
-                    onClick={() => onPageChange(totalPages)}
-                    disabled={page === totalPages}
-                    className="px-2 py-1 text-sm border border-gray-300 rounded hover:bg-gray-50 disabled:opacity-50"
-                    aria-label="Last page"
-                >
-                    »»
-                </button>
+                {onRefresh && (
+                    <button
+                        type="button"
+                        onClick={onRefresh}
+                        disabled={loading}
+                        className="px-3 py-2 text-sm border border-gray-300 rounded-lg bg-white hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1.5"
+                        aria-label="Refresh"
+                    >
+                        <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} />
+                        <span className="hidden sm:inline">Refresh</span>
+                    </button>
+                )}
+
+                {toolbarActions}
             </div>
         </div>
     );
 }
 
-function EmptyState({ message = "No data found", icon }) {
+function PaginationFooter({ page, totalPages, total, limit, onPageChange }) {
+    const first = total === 0 ? 0 : (page - 1) * limit + 1;
+    const last = Math.min(page * limit, total);
+
+    const pageButtons = [];
+    const maxVisible = 5;
+    let start = Math.max(1, page - Math.floor(maxVisible / 2));
+    const end = Math.min(totalPages, start + maxVisible - 1);
+    start = Math.max(1, end - maxVisible + 1);
+    for (let i = start; i <= end; i += 1) pageButtons.push(i);
+
+    const buttonClass =
+        "min-w-[34px] px-2 py-1.5 text-sm border border-gray-300 rounded-md bg-white hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed";
+
     return (
-        <div className="flex flex-col items-center justify-center py-16 px-4 text-gray-500">
-            {icon && <icon className="w-12 h-12 mb-3 opacity-50" />}
-            <p className="text-lg font-medium text-gray-700">{message}</p>
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mt-4">
+            <p className="text-sm text-gray-600">
+                {total === 0
+                    ? "No records"
+                    : `Showing ${first}–${last} of ${total}`}
+            </p>
+
+            {totalPages > 1 && (
+                <div className="flex items-center gap-1">
+                    <button
+                        type="button"
+                        className={buttonClass}
+                        onClick={() => onPageChange(1)}
+                        disabled={page === 1}
+                        aria-label="First page"
+                    >
+                        ««
+                    </button>
+                    <button
+                        type="button"
+                        className={buttonClass}
+                        onClick={() => onPageChange(page - 1)}
+                        disabled={page === 1}
+                        aria-label="Previous page"
+                    >
+                        «
+                    </button>
+
+                    {pageButtons.map((number) => (
+                        <button
+                            key={number}
+                            type="button"
+                            onClick={() => onPageChange(number)}
+                            className={`${buttonClass} ${
+                                number === page
+                                    ? "!bg-blue-600 !border-blue-600 !text-white"
+                                    : ""
+                            }`}
+                            aria-current={number === page ? "page" : undefined}
+                        >
+                            {number}
+                        </button>
+                    ))}
+
+                    <button
+                        type="button"
+                        className={buttonClass}
+                        onClick={() => onPageChange(page + 1)}
+                        disabled={page === totalPages}
+                        aria-label="Next page"
+                    >
+                        »
+                    </button>
+                    <button
+                        type="button"
+                        className={buttonClass}
+                        onClick={() => onPageChange(totalPages)}
+                        disabled={page === totalPages}
+                        aria-label="Last page"
+                    >
+                        »»
+                    </button>
+                </div>
+            )}
+        </div>
+    );
+}
+
+function EmptyState({ message, icon: Icon = Inbox }) {
+    return (
+        <div className="flex flex-col items-center justify-center py-16 px-4 text-center">
+            <Icon className="w-12 h-12 mb-3 text-gray-300" />
+            <p className="text-base font-medium text-gray-700">{message}</p>
         </div>
     );
 }
@@ -189,222 +187,188 @@ function EmptyState({ message = "No data found", icon }) {
 function ErrorState({ error, onRetry }) {
     return (
         <div className="flex flex-col items-center justify-center py-16 px-4 text-center">
-            <div className="w-12 h-12 mb-3 text-red-500">
-                <svg
-                    fill="none"
-                    stroke="currentColor"
-                    viewBox="0 0 24 24"
-                    className="w-full h-full"
-                >
-                    <path
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        strokeWidth={2}
-                        d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"
-                    />
-                </svg>
-            </div>
-            <p className="text-lg font-medium text-gray-900 mb-1">Failed to load data</p>
+            <AlertTriangle className="w-12 h-12 mb-3 text-red-400" />
+            <p className="text-base font-medium text-gray-900 mb-1">
+                Could not load data
+            </p>
             <p className="text-sm text-gray-500 mb-4 max-w-md">{error}</p>
-            <button
-                onClick={onRetry}
-                className="px-4 py-2 text-sm bg-blue-600 text-white rounded hover:bg-blue-700"
-            >
-                Try again
-            </button>
+            {onRetry && (
+                <button
+                    type="button"
+                    onClick={onRetry}
+                    className="px-4 py-2 text-sm bg-blue-600 text-white rounded-lg hover:bg-blue-700"
+                >
+                    Try again
+                </button>
+            )}
         </div>
     );
 }
 
-/**
- * Main component
- */
+const CUSTOM_STYLES = {
+    table: { style: { backgroundColor: "transparent" } },
+    header: {
+        style: {
+            backgroundColor: "#f9fafb",
+            borderBottom: "1px solid #e5e7eb",
+            fontWeight: 600,
+            fontSize: "0.75rem",
+            textTransform: "uppercase",
+            letterSpacing: "0.05em",
+            color: "#374151",
+            minHeight: "44px",
+        },
+    },
+    headCells: {
+        style: { paddingLeft: "1rem", paddingRight: "1rem" },
+    },
+    rows: {
+        style: { minHeight: "48px" },
+        highlightOnHoverStyle: { backgroundColor: "#eff6ff" },
+    },
+    cells: {
+        style: {
+            paddingLeft: "1rem",
+            paddingRight: "1rem",
+            fontSize: "0.875rem",
+            color: "#1f2937",
+        },
+    },
+    pagination: { style: { display: "none" } },
+};
+
 export function DataTableShell({
-    title = "Data",
+    title,
     columns = [],
     rows = [],
     total = 0,
     page = 1,
     limit = 50,
-    onPageChange,
+    onPageChange = () => {},
     onLimitChange,
     loading = false,
     error = null,
     search = "",
     onSearch,
-    sort = "createdAt",
+    sort,
     dir = "desc",
     onSort,
-    actions, // function(row) => Action[]
+    onRefresh,
+    actions,               // optional: (row) => Action[]
     rowKey = "id",
     onRowClick,
     emptyMessage = "No records found",
     emptyIcon,
-    toolbarChildren, // extra toolbar buttons
-    className = "",
-    // RDT options
-    noHeader = false,
+    toolbarFilters,
+    toolbarActions,
+    hideSearch = false,
+    hideToolbar = false,
+    showPagination = true,
+    density = "comfortable",
     highlightOnHover = true,
-    density = "comfortable", // "compact" | "comfortable" | "standard"
-    responsive = true,
-    pagination = true, // if false, hide built-in pagination (we render ours)
     pointerOnHover = true,
-    // Custom renderers
-    statusColumn, // name of column that should get StatusBadge
+    className = "",
+    statusField,
     statusDotOnly = false,
-    // Advanced
-    rowClassName,
 }) {
-    // Default columns get sort icons
-    const enhancedColumns = useMemo(() => {
-        return columns.map((col) => {
-            if (col.name === statusColumn) {
+    const handleSort = useCallback(
+        (column, direction) => {
+            const field = column?.sortField ?? column?.id ?? column?.name;
+            if (field && onSort) onSort(field, direction);
+        },
+        [onSort]
+    );
+
+    const finalColumns = React.useMemo(() => {
+        const mapped = columns.map((column) => {
+            if (statusField && column.id === statusField) {
                 return {
-                    ...col,
-                    sortable: true,
+                    ...column,
                     cell: (row) => (
                         <StatusBadge
-                            status={row[col.name]}
-                            showDot={statusDotOnly}
+                            status={row[statusField]}
                             dotOnly={statusDotOnly}
                         />
                     ),
                 };
             }
-            if (col.sortable !== false) {
-                return {
-                    ...col,
-                    sortable: true,
-                };
-            }
-            return col;
+            return column;
         });
-    }, [columns, statusColumn, statusDotOnly]);
 
-    // Action column (always last if actions provided)
-    const finalColumns = useMemo(() => {
-        if (!actions) return enhancedColumns;
+        if (!actions) return mapped;
+
         return [
-            ...enhancedColumns,
+            ...mapped,
             {
-                name: "actions",
-                label: "",
-                width: 60,
+                id: "__actions",
+                name: "",
+                width: "56px",
                 sortable: false,
                 cell: (row) => (
-                    <DefaultRowActions
-                        row={row}
-                        onEdit={actions(row).find((a) => a.label === "Edit")?.onClick}
-                        onDelete={actions(row).find((a) => a.label === "Delete")?.onClick}
-                    />
+                    <RowActions actions={actions(row) ?? []} row={row} />
                 ),
             },
         ];
-    }, [enhancedColumns, actions]);
+    }, [columns, actions, statusField, statusDotOnly]);
 
-    // Sort handler for RDT
-    const handleSortChange = useCallback(
-        (sortBy, direction) => {
-            if (onSort) onSort(sortBy, direction);
-        },
-        [onSort]
+    const content = error ? (
+        <ErrorState error={error} onRetry={onRefresh} />
+    ) : !loading && rows.length === 0 ? (
+        <EmptyState message={emptyMessage} icon={emptyIcon} />
+    ) : (
+        <DataTable
+            columns={finalColumns}
+            data={rows}
+            keyField={rowKey}
+            pagination={false}
+            selectableRows={false}
+            highlightOnHover={highlightOnHover}
+            pointerOnHover={pointerOnHover}
+            responsive
+            density={density}
+            progressPending={loading}
+            sortServer
+            onSort={handleSort}
+            sortBy={sort}
+            sortDirection={dir === "asc" ? "asc" : "desc"}
+            onRowClicked={onRowClick}
+            customStyles={CUSTOM_STYLES}
+            noDataComponent={<div className="py-8 text-gray-500">{emptyMessage}</div>}
+        />
     );
-
-    // Row click
-    const handleRowClick = useCallback(
-        (e, row) => {
-            if (onRowClick) onRowClick(row);
-        },
-        [onRowClick]
-    );
-
-    if (error) {
-        return (
-            <div className={className}>
-                <ErrorState error={error} onRetry={() => onPageChange?.(1)} />
-            </div>
-        );
-    }
-
-    if (rows.length === 0 && !loading) {
-        return (
-            <div className={className}>
-                <EmptyState message={emptyMessage} icon={emptyIcon} />
-            </div>
-        );
-    }
 
     return (
         <div className={className}>
-            <Toolbar
-                title={title}
-                search={search}
-                onSearch={onSearch}
-                limit={limit}
-                onLimitChange={onLimitChange}
-                loading={loading}
-                onRefresh={() => onPageChange?.(page)}
-                children={toolbarChildren}
-            />
+            {!hideToolbar && (
+                <Toolbar
+                    title={title}
+                    search={search}
+                    onSearch={onSearch}
+                    limit={limit}
+                    onLimitChange={onLimitChange}
+                    loading={loading}
+                    onRefresh={onRefresh}
+                    toolbarFilters={toolbarFilters}
+                    toolbarActions={toolbarActions}
+                    hideSearch={hideSearch || !onSearch}
+                />
+            )}
 
             <div className="bg-white rounded-lg border border-gray-200 overflow-hidden">
-                <DataTable
-                    columns={finalColumns}
-                    data={rows}
-                    keyField={rowKey}
-                    pagination={false} // we render our own
-                    selectableRows={false}
-                    highlightOnHover={highlightOnHover}
-                    density={density}
-                    responsive={responsive}
-                    pointerOnHover={pointerOnHover}
-                    noHeader={noHeader}
-                    onSort={handleSortChange}
-                    sortBy={sort}
-                    sortDirection={dir === "asc" ? "asc" : "desc"}
-                    onRowClicked={handleRowClick}
-                    customStyles={{
-                        header: {
-                            style: {
-                                backgroundColor: "#f9fafb",
-                                borderBottom: "1px solid #e5e7eb",
-                                fontWeight: 600,
-                                fontSize: "0.75rem",
-                                textTransform: "uppercase",
-                                letterSpacing: "0.05em",
-                                color: "#374151",
-                            },
-                        },
-                        rows: {
-                            style: {
-                                minHeight: "48px",
-                            },
-                            stripedStyle: {
-                                backgroundColor: "#f9fafb",
-                            },
-                            highlightStyle: {
-                                backgroundColor: "#eff6ff",
-                            },
-                        },
-                        cells: {
-                            style: {
-                                padding: "0.75rem 1rem",
-                                fontSize: "0.875rem",
-                                color: "#1f2937",
-                            },
-                        },
-                    }}
-                />
+                {content}
             </div>
 
-            <Pagination
-                page={page}
-                totalPages={total === 0 ? 0 : Math.ceil(total / limit)}
-                total={total}
-                limit={limit}
-                onPageChange={onPageChange}
-                onLimitChange={onLimitChange}
-            />
+            {showPagination && (
+                <PaginationFooter
+                    page={page}
+                    totalPages={total === 0 ? 0 : Math.ceil(total / limit)}
+                    total={total}
+                    limit={limit}
+                    onPageChange={onPageChange}
+                />
+            )}
         </div>
     );
 }
+
+export default DataTableShell;

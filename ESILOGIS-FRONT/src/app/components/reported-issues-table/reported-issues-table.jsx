@@ -25,12 +25,31 @@ export default function ReportedIntervCards({
   addReportLink = "/admin/reported-issues/report-issue-admin",
   statusOptions = ["In Progress", "Pending", "Postponed", "Completed", "Cancelled", "Denied"],
   priorityOptions = ["High", "Medium", "Low"],
-  availableAssignees = [] // Available staff to assign
+  availableAssignees = [], // Available staff to assign
+  // Server-driven mode. When these are provided the parent owns paging and
+  // filtering; search/status/priority go to the API instead of being applied
+  // to the page of rows we happen to hold.
+  pagination = null,
+  onPageChange = null,
+  search: searchProp,
+  setSearch: setSearchProp,
+  filterStatus: filterStatusProp,
+  setFilterStatus: setFilterStatusProp,
+  filterPriority: filterPriorityProp,
+  setFilterPriority: setFilterPriorityProp,
 }) {
   // Internal state
-  const [search, setSearch] = useState("");
-  const [filterStatus, setFilterStatus] = useState("All");
-  const [filterPriority, setFilterPriority] = useState("All");
+  const [searchState, setSearchState] = useState("");
+  const [filterStatusState, setFilterStatusState] = useState("All");
+  const [filterPriorityState, setFilterPriorityState] = useState("All");
+
+  const serverFiltered = Boolean(onPageChange);
+  const search = searchProp ?? searchState;
+  const setSearch = setSearchProp ?? setSearchState;
+  const filterStatus = filterStatusProp ?? filterStatusState;
+  const setFilterStatus = setFilterStatusProp ?? setFilterStatusState;
+  const filterPriority = filterPriorityProp ?? filterPriorityState;
+  const setFilterPriority = setFilterPriorityProp ?? setFilterPriorityState;
   const [interventions, setInterventions] = useState([]);
   const [selectedItems, setSelectedItems] = useState({});
   const [selectAll, setSelectAll] = useState(false);
@@ -488,18 +507,19 @@ export default function ReportedIntervCards({
   
   // Filter interventions based on search, status, priority, and date
   const filteredInterventions = interventions.filter(item => {
-    // Search filter
-    const matchesSearch = !search || 
+    // Search filter — server-side when paging is active, so that search covers
+    // every row, not just the current page.
+    const matchesSearch = serverFiltered || !search || 
       Object.values(item).some(val => 
         typeof val === 'string' && val.toLowerCase().includes(search.toLowerCase())
       );
       
     // Status filter
-    const matchesStatus = filterStatus === 'All' || 
+    const matchesStatus = serverFiltered || filterStatus === 'All' || 
       (item.status && item.status === filterStatus);
       
     // Priority filter  
-    const matchesPriority = filterPriority === 'All' || 
+    const matchesPriority = serverFiltered || filterPriority === 'All' || 
       (item.priority && item.priority === filterPriority);
     
     // Date filter
@@ -817,6 +837,33 @@ export default function ReportedIntervCards({
           )}
         </div>
       </div>
+
+      {/* Server-side pagination: the parent owns page state and refetches. */}
+      {pagination && onPageChange && (pagination.totalPages ?? 0) > 0 && (
+        <div className="flex items-center justify-between border-t border-gray-300 bg-gray-100 px-4 py-2 text-xs text-gray-600">
+          <span>
+            Page {pagination.page} of {pagination.totalPages} · {pagination.total} total
+          </span>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              className="rounded border border-gray-300 bg-white px-3 py-1 disabled:opacity-50"
+              disabled={pagination.page <= 1}
+              onClick={() => onPageChange(pagination.page - 1)}
+            >
+              Previous
+            </button>
+            <button
+              type="button"
+              className="rounded border border-gray-300 bg-white px-3 py-1 disabled:opacity-50"
+              disabled={pagination.page >= pagination.totalPages}
+              onClick={() => onPageChange(pagination.page + 1)}
+            >
+              Next
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

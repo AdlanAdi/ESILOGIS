@@ -16,6 +16,22 @@ export default function WorkOrders() {
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [toast, setToast] = useState({ visible: false, message: '', type: '' });
     const [refreshTrigger, setRefreshTrigger] = useState(0);
+
+    // /api/intervention/my-assigned is paginated, so paging/search/filters are
+    // sent to the API instead of slicing a fully downloaded list.
+    const [query, setQuery] = useState({
+      page: 1,
+      limit: 20,
+      search: "",
+      status: "All",
+      priority: "All",
+    });
+    const [pagination, setPagination] = useState({
+      page: 1,
+      limit: 20,
+      total: 0,
+      totalPages: 0,
+    });
     const router = useRouter();
     
     // Current user state (will be fetched from API)
@@ -236,8 +252,25 @@ export default function WorkOrders() {
         const token = getToken();
         if (!token) return;
         
+        const params = new URLSearchParams({
+          page: String(query.page),
+          limit: String(query.limit),
+          sort: "createdAt",
+          dir: "desc",
+          // The list only shows open work; excluding finished work in the query
+          // keeps the pagination totals honest.
+          excludeStatus: "COMPLETED,CANCELLED",
+        });
+        if (query.search.trim()) params.set("search", query.search.trim());
+        if (query.status !== "All") {
+          params.set("status", mapStatusToAPI(query.status));
+        }
+        if (query.priority !== "All") {
+          params.set("priority", query.priority.toUpperCase());
+        }
+
         const response = await fetch(
-          "http://localhost:3001/api/intervention/my-assigned",
+          `http://localhost:3001/api/intervention/my-assigned?${params.toString()}`,
           {
             method: "GET",
             headers: {
@@ -260,6 +293,15 @@ export default function WorkOrders() {
         const interventions = result.success && Array.isArray(result.data)
           ? result.data
           : Array.isArray(result) ? result : [];
+
+        setPagination(
+          result.pagination ?? {
+            page: query.page,
+            limit: query.limit,
+            total: interventions.length,
+            totalPages: 1,
+          }
+        );
 
         if (interventions.length === 0) {
           setWorkOrders([]);
@@ -294,7 +336,7 @@ export default function WorkOrders() {
       } finally {
         setLoading(false);
       }
-    }, [router]);
+    }, [router, query]);
 
     // Format assignees from API response
     const formatAssignees = (assignees) => {
@@ -313,9 +355,13 @@ export default function WorkOrders() {
       });
     };
     
-    // Load work orders on initial render and when refresh is triggered
+    // Load work orders on initial render, filter changes and after a refresh.
+    // Debounced so typing in the search box doesn't fire a request per keystroke.
     useEffect(() => {
-      fetchWorkOrders();
+      const timer = setTimeout(() => {
+        fetchWorkOrders();
+      }, 300);
+      return () => clearTimeout(timer);
     }, [fetchWorkOrders, refreshTrigger]);
 
     // Map API status to UI status
@@ -778,6 +824,20 @@ export default function WorkOrders() {
                     onShowDetails={handleShowDetails}
                     onEditWorkOrder={(id) => router.push(`/technician/workOrders/${id}/edit`)}
                     isSubmitting={isSubmitting}
+                    pagination={pagination}
+                    onPageChange={(page) => setQuery(prev => ({ ...prev, page }))}
+                    search={query.search}
+                    setSearch={(value) =>
+                      setQuery(prev => ({ ...prev, search: value, page: 1 }))
+                    }
+                    filterStatus={query.status}
+                    setFilterStatus={(value) =>
+                      setQuery(prev => ({ ...prev, status: value, page: 1 }))
+                    }
+                    filterPriority={query.priority}
+                    setFilterPriority={(value) =>
+                      setQuery(prev => ({ ...prev, priority: value, page: 1 }))
+                    }
                   />
                 </div>
               )}
