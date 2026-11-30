@@ -235,48 +235,6 @@ export default function InterventionsPage() {
     return str;
   };
   
-  // Add this function to your component
-  const handleExportCSV = useCallback(async () => {
-    if (uiState.isSubmitting) return;
-    
-    try {
-      setUiState(prev => ({ ...prev, isSubmitting: true }));
-      showToast('Generating CSV file...', 'info');
-      
-      // Convert every matching report to CSV, not just the current page
-      const reportsForExport = await fetchAllReports();
-      const csv = convertToCSV(reportsForExport);
-      
-      // Create a Blob with the CSV data
-      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-      
-      // Create a download link and trigger the download
-      const link = document.createElement('a');
-      
-      // Handle browser differences
-      if (navigator.msSaveBlob) { // For IE and Edge
-        navigator.msSaveBlob(blob, 'interventions-report.csv');
-      } else {
-        // For other browsers
-        const url = URL.createObjectURL(blob);
-        link.href = url;
-        link.style.display = 'none';
-        link.setAttribute('download', `interventions-report-${new Date().toISOString().split('T')[0]}.csv`);
-        document.body.appendChild(link);
-        link.click();
-        document.body.removeChild(link);
-        URL.revokeObjectURL(url);
-      }
-      
-      showToast('CSV file generated successfully', 'success');
-    } catch (error) {
-      console.error("Error generating CSV:", error);
-      showToast(`CSV generation failed: ${error.message}`, 'error');
-    } finally {
-      setUiState(prev => ({ ...prev, isSubmitting: false }));
-    }
-  }, [fetchAllReports, showToast, uiState.isSubmitting]);
-  
   // -------------- RESPONSIVE DESIGN --------------
   // Check for mobile view
   useEffect(() => {
@@ -351,6 +309,79 @@ export default function InterventionsPage() {
     }));
   }, []);
   
+  // Exports must cover every row matching the current filters, not just the
+  // page that happens to be loaded. Defined after transformInterventionData
+  // because its dependency array is evaluated during render.
+  const fetchAllReports = useCallback(async () => {
+    const params = new URLSearchParams({
+      page: "1",
+      limit: "100",
+      sort: "createdAt",
+      dir: "desc",
+    });
+    if (query.search.trim()) params.set("search", query.search.trim());
+    if (query.status !== "All") {
+      params.set("status", mapStatusToBackend(query.status));
+    }
+    if (query.priority !== "All") {
+      params.set("priority", mapPriorityToBackend(query.priority));
+    }
+
+    const first = await apiRequest(`intervention?${params.toString()}`);
+    let rows = Array.isArray(first.data) ? first.data : [];
+    const totalPages = first.pagination?.totalPages ?? 1;
+
+    for (let page = 2; page <= totalPages; page++) {
+      params.set("page", String(page));
+      const next = await apiRequest(`intervention?${params.toString()}`);
+      if (Array.isArray(next.data)) rows = rows.concat(next.data);
+    }
+
+    return transformInterventionData(rows);
+  }, [apiRequest, transformInterventionData, query]);
+
+  // Add this function to your component
+  const handleExportCSV = useCallback(async () => {
+    if (uiState.isSubmitting) return;
+    
+    try {
+      setUiState(prev => ({ ...prev, isSubmitting: true }));
+      showToast('Generating CSV file...', 'info');
+      
+      // Convert every matching report to CSV, not just the current page
+      const reportsForExport = await fetchAllReports();
+      const csv = convertToCSV(reportsForExport);
+      
+      // Create a Blob with the CSV data
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      
+      // Create a download link and trigger the download
+      const link = document.createElement('a');
+      
+      // Handle browser differences
+      if (navigator.msSaveBlob) { // For IE and Edge
+        navigator.msSaveBlob(blob, 'interventions-report.csv');
+      } else {
+        // For other browsers
+        const url = URL.createObjectURL(blob);
+        link.href = url;
+        link.style.display = 'none';
+        link.setAttribute('download', `interventions-report-${new Date().toISOString().split('T')[0]}.csv`);
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        URL.revokeObjectURL(url);
+      }
+      
+      showToast('CSV file generated successfully', 'success');
+    } catch (error) {
+      console.error("Error generating CSV:", error);
+      showToast(`CSV generation failed: ${error.message}`, 'error');
+    } finally {
+      setUiState(prev => ({ ...prev, isSubmitting: false }));
+    }
+  }, [fetchAllReports, showToast, uiState.isSubmitting]);
+  
   // Fetch interventions data from API
   const fetchInterventions = useCallback(async () => {
     try {
@@ -405,36 +436,6 @@ export default function InterventionsPage() {
     }, 300);
     return () => clearTimeout(timer);
   }, [fetchInterventions]);
-
-  // Exports must cover every row matching the current filters, not just the
-  // page that happens to be loaded.
-  const fetchAllReports = useCallback(async () => {
-    const params = new URLSearchParams({
-      page: "1",
-      limit: "100",
-      sort: "createdAt",
-      dir: "desc",
-    });
-    if (query.search.trim()) params.set("search", query.search.trim());
-    if (query.status !== "All") {
-      params.set("status", mapStatusToBackend(query.status));
-    }
-    if (query.priority !== "All") {
-      params.set("priority", mapPriorityToBackend(query.priority));
-    }
-
-    const first = await apiRequest(`intervention?${params.toString()}`);
-    let rows = Array.isArray(first.data) ? first.data : [];
-    const totalPages = first.pagination?.totalPages ?? 1;
-
-    for (let page = 2; page <= totalPages; page++) {
-      params.set("page", String(page));
-      const next = await apiRequest(`intervention?${params.toString()}`);
-      if (Array.isArray(next.data)) rows = rows.concat(next.data);
-    }
-
-    return transformInterventionData(rows);
-  }, [apiRequest, transformInterventionData, query]);
 
   // -------------- ACTION HANDLERS --------------
   

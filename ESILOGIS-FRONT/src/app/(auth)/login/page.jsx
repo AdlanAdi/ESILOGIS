@@ -82,6 +82,11 @@ export default function Login() {
         // Save authentication data
         sessionStorage.setItem("token", data.token);
         sessionStorage.setItem("roleId", data.roleId);
+        // Dashboard and role-aware views read the role from this object.
+        sessionStorage.setItem(
+          "user",
+          JSON.stringify({ role: data.role, email: formDataObj.email })
+        );
         
         // Show success message
         setSuccessMessage("Login successful! Redirecting...");
