@@ -60,6 +60,7 @@ model Person {
   workSchedules         WorkSchedule[]
 
   @@index([email])
+  @@index([isTechnician, isRetired, createdAt])
   @@map("person")
 }
 
@@ -94,6 +95,8 @@ model Equipment {
 
   @@index([inventoryCode])
   @@index([status])
+  @@index([typeId])
+  @@index([locationId])
   @@map("equipment")
 }
 
@@ -140,9 +143,15 @@ model Intervention {
 
   @@index([createdAt])
   @@index([locationId])
-  @@index([priority])
-  @@index([reportedById])
-  @@index([status])
+  // Lists always filter by type and sort/filter on the columns below.
+  @@index([type, createdAt])
+  @@index([type, status])
+  // "My reported" list: filter by reporter, newest first.
+  @@index([reportedById, createdAt])
+  // Average resolution time: status = COMPLETED and resolved_at IS NOT NULL.
+  @@index([status, resolvedAt])
+  // Admin list priority filter, newest first.
+  @@index([priority, createdAt])
   @@map("intervention")
 }
 
@@ -154,6 +163,7 @@ model Pause {
   reason         String?
   intervention   Intervention @relation(fields: [interventionId], references: [id])
 
+  @@index([interventionId])
   @@map("pause")
 }
 
@@ -166,6 +176,9 @@ model InterventionAssignment {
   person         Person       @relation(fields: [personId], references: [id])
 
   @@unique([interventionId, personId])
+  // The unique above indexes intervention_id first; "my assigned" and the
+  // stats query look up by person_id, so it needs its own index.
+  @@index([personId])
   @@map("intervention_assignment")
 }
 
@@ -182,6 +195,8 @@ model InterventionHistory {
   loggedBy       Person?      @relation(fields: [loggedById], references: [id])
   userAccount    UserAccount? @relation(fields: [userAccountId], references: [id])
 
+  // Intervention details load history newest-first.
+  @@index([interventionId, loggedAt])
   @@map("intervention_history")
 }
 
@@ -193,6 +208,9 @@ model Notification {
   createdAt DateTime    @default(now())
   user      UserAccount @relation(fields: [userId], references: [id], onDelete: Cascade)
 
+  // Inbox list and unread badge, both scoped to one user.
+  @@index([userId, createdAt])
+  @@index([userId, read])
   @@map("notification")
 }
 
@@ -221,6 +239,8 @@ model Document {
   intervention   Intervention? @relation(fields: [interventionId], references: [id])
   uploadedBy     UserAccount   @relation(fields: [uploadedById], references: [id])
 
+  @@index([interventionId, uploadedAt])
+  @@index([equipmentId, uploadedAt])
   @@map("document")
 }
 
