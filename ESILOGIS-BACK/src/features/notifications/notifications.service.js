@@ -279,65 +279,9 @@ ESI LOGIS`,
     }
 }
 
-// Notify one technician that a work order was assigned to them.
-// `person` is a Person row including its optional userAccount. The previous
-// signature took a `techEmail` that callers passed a numeric person id into,
-// and the body referenced an undefined `admin`, so it threw inside the
-// assignment transaction and rolled the whole assignment back.
-async function notifyTechnicianAssigned(person, intervention = {}, message) {
-    try {
-        const interventionData = {
-            location: intervention.location?.name,
-            description: intervention.description,
-        };
-
-        const body =
-            message ||
-            `New work order assigned: ${interventionData.description || ""}${
-                interventionData.location
-                    ? ` at ${interventionData.location}`
-                    : ""
-            }`;
-
-        // DB notification (one round trip) for technicians that have an account
-        if (person.userAccountId) {
-            await prisma.notification.create({
-                data: {
-                    userId: person.userAccountId,
-                    message: body,
-                    read: false,
-                },
-            });
-        }
-
-        const techEmail = person.userAccount?.email || person.email;
-
-        if (!emailConfigured()) {
-            logger.warn("Email credentials not configured");
-            return {
-                success: true,
-                emailQueued: false,
-                message:
-                    "Notifications saved but emails not sent due to missing configuration",
-            };
-        }
-
-        if (!techEmail) {
-            logger.warn(
-                `Technician ${person.id} has no email address; skipping assignment email`
-            );
-            return {
-                success: true,
-                emailQueued: false,
-                message: "No email address for technician",
-            };
-        }
-
-        // Shared pooled transporter
-        const transporter = getTransporter();
-
-        // Create HTML email with replaced placeholders
-        const htmlEmail = `<!DOCTYPE html>
+// The assignment email body is shared by the single and batch notify paths.
+function buildAssignmentEmailHtml(interventionData) {
+    return `<!DOCTYPE html>
 <html lang="fr">
 <head>
 <meta charset="UTF-8">
@@ -470,35 +414,120 @@ async function notifyTechnicianAssigned(person, intervention = {}, message) {
 </table>
 </body>
 </html>`;
+}
 
-        // Send email with HTML content
-        const mailOptions = {
-            from: process.env.EMAIL_USER,
-            bcc: techEmail,
-            subject: "Nouvel ordre de travail",
-            html: htmlEmail,
-            // Include plain text alternative for email clients that don't support HTML
-            text: `Bonjour,
+function assignmentMessage(intervention) {
+    const description = intervention.description || "";
+    const location = intervention.location?.name;
+    return `New work order assigned: ${description}${location ? ` at ${location}` : ""}`;
+}
+
+// Queue one assignment email. SMTP itself runs in the background job queue.
+function queueAssignmentEmail(person, intervention) {
+    const techEmail = person.userAccount?.email || person.email;
+    if (!techEmail) {
+        logger.warn(
+            `Technician ${person.id} has no email address; skipping assignment email`
+        );
+        return false;
+    }
+
+    const transporter = getTransporter();
+    const interventionData = {
+        location: intervention.location?.name,
+        description: intervention.description,
+    };
+    const htmlEmail = buildAssignmentEmailHtml(interventionData);
+
+    const mailOptions = {
+        from: process.env.EMAIL_USER,
+        bcc: techEmail,
+        subject: "Nouvel ordre de travail",
+        html: htmlEmail,
+        text: `Bonjour,
 Un nouvel ordre de travail vous a été attribué.
 Merci de le consulter et d'intervenir dès que possible.
 
 Localisation : ${interventionData.location || "Non spécifiée"}
-Description : ${interventionData.description || message}
+Description : ${interventionData.description || ""}
 
 Cordialement,
 ESI LOGIS`,
-        };
+    };
 
-        // Queue the SMTP send; the caller does not wait for Gmail.
-        const queued = emailQueue.add(
-            `technician-assignment-${person.id}`,
-            async () => {
-                const info = await sendMailNow(transporter, mailOptions);
-                logger.info(
-                    `Assignment email sent to ${techEmail}: ${info.messageId}`
-                );
-            }
-        );
+    return emailQueue.add(
+        `technician-assignment-${person.id}-${intervention.id}`,
+        async () => {
+            const info = await sendMailNow(transporter, mailOptions);
+            logger.info(
+                `Assignment email sent to ${techEmail}: ${info.messageId}`
+            );
+        }
+    );
+}
+
+// Batch variant of notifyTechnicianAssigned: one INSERT for every
+// (technician, work order) pair, then one queued email per pair.
+async function notifyTechniciansAssigned(persons, interventions) {
+    const rows = [];
+    for (const person of persons) {
+        if (!person.userAccountId) continue;
+        for (const intervention of interventions) {
+            rows.push({
+                userId: person.userAccountId,
+                message: assignmentMessage(intervention),
+                read: false,
+            });
+        }
+    }
+
+    if (rows.length > 0) {
+        await prisma.notification.createMany({ data: rows });
+    }
+
+    if (!emailConfigured()) {
+        logger.warn("Email credentials not configured");
+        return { success: true, notifications: rows.length, emailQueued: 0 };
+    }
+
+    let emailQueued = 0;
+    for (const person of persons) {
+        for (const intervention of interventions) {
+            if (queueAssignmentEmail(person, intervention)) emailQueued += 1;
+        }
+    }
+
+    return { success: true, notifications: rows.length, emailQueued };
+}
+
+// Notify one technician that a work order was assigned to them.
+// `person` is a Person row including its optional userAccount.
+async function notifyTechnicianAssigned(person, intervention = {}, message) {
+    try {
+        const body = message || assignmentMessage(intervention);
+
+        // DB notification (one round trip) for technicians that have an account
+        if (person.userAccountId) {
+            await prisma.notification.create({
+                data: {
+                    userId: person.userAccountId,
+                    message: body,
+                    read: false,
+                },
+            });
+        }
+
+        if (!emailConfigured()) {
+            logger.warn("Email credentials not configured");
+            return {
+                success: true,
+                emailQueued: false,
+                message:
+                    "Notifications saved but emails not sent due to missing configuration",
+            };
+        }
+
+        const queued = queueAssignmentEmail(person, intervention);
 
         return {
             success: true,
@@ -517,6 +546,7 @@ module.exports = {
     createNotification,
     sendNotificationToAdmins,
     notifyTechnicianAssigned,
+    notifyTechniciansAssigned,
     // Kept for backwards compatibility with older call sites.
     sendNotificationToTechnician: notifyTechnicianAssigned,
     getTransporter,

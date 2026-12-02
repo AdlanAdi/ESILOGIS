@@ -11,7 +11,7 @@ const prisma = require("../../lib/prisma");
 const logger = require("../../utils/logger");
 const {
     sendNotificationToAdmins,
-    notifyTechnicianAssigned,
+    notifyTechniciansAssigned,
 } = require("../notifications/notifications.service");
 
 // ---- List query helpers -------------------------------------------------
@@ -148,46 +148,38 @@ async function createIntervention(data) {
             "Required fields are missing (description, locationId)"
         );
     }
-    // Create intervention and update equipment status in a transaction
-    const intervention = await prisma.$transaction(
-        async (tx) => {
-            // Create the intervention
-            const intervention = await tx.intervention.create({
-                data: {
-                    description: data.description,
-                    type: InterventionType.CORRECTIVE,
-                    recurrenceInterval: 0,
-                    isRecurring: false,
-                    priority: data.priority || InterventionPriority.MEDIUM,
-                    status: InterventionStatus.PENDING,
-                    createdAt: new Date(),
-                    updatedAt: new Date(),
-                    plannedAt: null,
-                    location: {
-                        connect: { id: parseInt(data.locationId) },
-                    },
-                    equipment: data.equipmentId
-                        ? {
-                              connect: {
-                                  id: parseInt(data.equipmentId),
-                              },
-                          }
-                        : undefined,
-                    reportedBy: {
-                        connect: { id: data.reportedById },
-                    },
-                },
-                include: {
-                    location: true,
-                    equipment: true,
-                },
-            });
-            return intervention;
+    // A single INSERT needs no explicit transaction; wrapping it only added
+    // BEGIN/COMMIT round trips.
+    const intervention = await prisma.intervention.create({
+        data: {
+            description: data.description,
+            type: InterventionType.CORRECTIVE,
+            recurrenceInterval: 0,
+            isRecurring: false,
+            priority: data.priority || InterventionPriority.MEDIUM,
+            status: InterventionStatus.PENDING,
+            createdAt: new Date(),
+            updatedAt: new Date(),
+            plannedAt: null,
+            location: {
+                connect: { id: parseInt(data.locationId) },
+            },
+            equipment: data.equipmentId
+                ? {
+                      connect: {
+                          id: parseInt(data.equipmentId),
+                      },
+                  }
+                : undefined,
+            reportedBy: {
+                connect: { id: data.reportedById },
+            },
         },
-        {
-            timeout: 30000,
-        }
-    );
+        include: {
+            location: true,
+            equipment: true,
+        },
+    });
     try {
         const message = `${intervention.description} at ${intervention.location?.name || "Unknown location"}`;
         await sendNotificationToAdmins(message, intervention);
@@ -255,15 +247,17 @@ async function planifyIntervention(data) {
                 },
             });
 
-            // 2. Create assignment records manually for each technician
-            for (const assigneeId of data.assignees) {
-                await tx.interventionAssignment.create({
-                    data: {
-                        interventionId: intervention.id,
-                        personId: parseInt(assigneeId),
-                    },
-                });
-            }
+            // 2. Create assignment records in one INSERT. Deduplicate first so
+            // a repeated technician id cannot trip the unique constraint.
+            const assigneeIds = [
+                ...new Set(data.assignees.map((id) => parseInt(id))),
+            ];
+            await tx.interventionAssignment.createMany({
+                data: assigneeIds.map((personId) => ({
+                    interventionId: intervention.id,
+                    personId,
+                })),
+            });
 
             // 3. Handle equipment update
             if (data.equipmentId) {
@@ -339,23 +333,6 @@ async function updateIntervention(interventionId, data) {
         ? parseInt(data.equipmentId)
         : existingIntervention?.equipmentId;
 
-    if (data.status === InterventionStatus.APPROVED && equipmentId) {
-        await prisma.equipment.update({
-            where: { id: equipmentId },
-            data: {
-                status: EquipmentStatus.OUT_OF_SERVICE,
-                updatedAt: new Date(),
-            },
-        });
-    }
-
-    if (data.status === InterventionStatus.COMPLETED && equipmentId) {
-        await prisma.equipment.update({
-            where: { id: equipmentId },
-            data: { status: EquipmentStatus.IN_SERVICE, updatedAt: new Date() },
-        });
-    }
-
     if (data.status === InterventionStatus.CANCELLED) {
         updateData.cancelledAt = new Date();
     }
@@ -365,14 +342,38 @@ async function updateIntervention(interventionId, data) {
     if (data.status === InterventionStatus.APPROVED) {
         updateData.approvedAt = new Date();
     }
-    return await prisma.intervention.update({
-        where: { id: interventionId },
-        data: updateData,
-        include: {
-            equipment: true,
-            location: true,
-        },
-    });
+
+    const equipmentStatus =
+        data.status === InterventionStatus.APPROVED
+            ? EquipmentStatus.OUT_OF_SERVICE
+            : data.status === InterventionStatus.COMPLETED
+            ? EquipmentStatus.IN_SERVICE
+            : null;
+
+    const update = (client) =>
+        client.intervention.update({
+            where: { id: interventionId },
+            data: updateData,
+            include: {
+                equipment: true,
+                location: true,
+            },
+        });
+
+    // Only a status change that also moves the equipment needs a transaction,
+    // so a failure cannot leave the two rows disagreeing. Plain edits stay a
+    // single statement.
+    if (equipmentStatus && equipmentId) {
+        return await prisma.$transaction(async (tx) => {
+            await tx.equipment.update({
+                where: { id: equipmentId },
+                data: { status: equipmentStatus, updatedAt: new Date() },
+            });
+            return update(tx);
+        });
+    }
+
+    return update(prisma);
 }
 
 // Delete intervention
@@ -450,86 +451,69 @@ async function assignIntervention(interventionIds, technicianIds, adminUserId) {
         throw new Error("One or more interventions not found");
     }
 
-    // Process each intervention
-    const results = [];
+    // One intervention can be assigned to many technicians, so the work is
+    // O(interventions × technicians). Do it in a single transaction: one
+    // updateMany, one createMany for assignments, one createMany for history,
+    // and one findMany to shape the response. The old code opened a
+    // transaction per intervention with an upsert per technician.
+    const ids = interventionIds.map((id) => parseInt(id));
+    const personIds = [...new Set(technicianIds.map((id) => parseInt(id)))];
 
-    for (const interventionId of interventionIds) {
-        // Update the intervention status and create assignments in a transaction
-        const result = await prisma.$transaction(async (tx) => {
-            // Update intervention status
-            const intervention = await tx.intervention.update({
-                where: { id: parseInt(interventionId) },
-                data: {
-                    status: InterventionStatus.IN_PROGRESS,
-                },
-                include: {
-                    location: true,
-                }
+    const results = await prisma.$transaction(
+        async (tx) => {
+            await tx.intervention.updateMany({
+                where: { id: { in: ids } },
+                data: { status: InterventionStatus.IN_PROGRESS },
             });
 
-            // Create assignments for each person (if they don't exist already)
-            for (const personId of technicianIds) {
-                await tx.interventionAssignment.upsert({
-                    where: {
-                        interventionId_personId: {
-                            interventionId: parseInt(interventionId),
-                            personId: parseInt(personId),
-                        },
-                    },
-                    update: {}, // No updates if it exists
-                    create: {
-                        interventionId: parseInt(interventionId),
-                        personId: parseInt(personId),
-                    },
-                });
-            }
+            await tx.interventionAssignment.createMany({
+                data: ids.flatMap((interventionId) =>
+                    personIds.map((personId) => ({ interventionId, personId }))
+                ),
+                // Existing assignments are left untouched, matching the old
+                // upsert that had an empty update object.
+                skipDuplicates: true,
+            });
 
-            // Get the complete intervention with assignments
-            return await tx.intervention.findUnique({
-                where: { id: parseInt(interventionId) },
+            await tx.interventionHistory.createMany({
+                data: ids.flatMap((interventionId) =>
+                    persons.map((person) => ({
+                        interventionId,
+                        action: "ASSIGNED",
+                        notes: `Assigned to ${person.firstName} ${person.lastName}`,
+                        loggedById: person.id,
+                        userAccountId: adminUserId,
+                    }))
+                ),
+            });
+
+            return tx.intervention.findMany({
+                where: { id: { in: ids } },
                 include: {
                     location: true,
                     equipment: true,
                     reportedBy: true,
-                    assignees: {
-                        include: {
-                            person: true,
-                        },
-                    },
+                    assignees: { include: { person: true } },
                 },
+                orderBy: { id: "asc" },
             });
-        });
+        },
+        { timeout: 30000 }
+    );
 
-        results.push(result);
+    // Preserve the caller's order: ordered[i] belongs to interventionIds[i].
+    const byId = new Map(results.map((row) => [row.id, row]));
+    const ordered = ids.map((id) => byId.get(id)).filter(Boolean);
 
-        // Notify assignees only after the transaction has committed: the DB
-        // notification write is a single round trip and the email is queued,
-        // so nothing here can block or roll back the assignment.
-        try {
-            for (const person of persons) {
-                await notifyTechnicianAssigned(person, result);
-            }
-        } catch (error) {
-            logger.error(
-                `Failed to notify assignees for intervention ${interventionId}: ${error.message}`
-            );
-        }
-
-        // Add history entries for each assignment
-        for (const person of persons) {
-            await prisma.interventionHistory.create({
-                data: {
-                    interventionId: parseInt(interventionId),
-                    action: "ASSIGNED",
-                    notes: `Assigned to ${person.firstName} ${person.lastName} || person.id}`,
-                    loggedById: person.id,
-                    userAccountId: adminUserId,
-                },
-            });
-        }
+    // Notify after commit: one INSERT for all notification rows, then the
+    // emails are queued. Nothing here can roll back the assignment.
+    try {
+        await notifyTechniciansAssigned(persons, ordered);
+    } catch (error) {
+        logger.error(`Failed to notify assignees: ${error.message}`);
     }
 
-    return results;
+    return ordered;
 }
 
 // Pause an intervention
@@ -796,13 +780,13 @@ async function resolveIntervention(interventionId, resolutionData, userId) {
                 },
             });
             
-            // Copy all the assignees to the new intervention
-            for (const assignee of intervention.assignees) {
-                await tx.interventionAssignment.create({
-                    data: {
+            // Copy all the assignees to the new intervention in one INSERT.
+            if (intervention.assignees.length > 0) {
+                await tx.interventionAssignment.createMany({
+                    data: intervention.assignees.map((assignee) => ({
                         interventionId: newIntervention.id,
                         personId: assignee.personId,
-                    },
+                    })),
                 });
             }
             
