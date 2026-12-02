@@ -4,7 +4,6 @@ const logger = require("../../utils/logger");
 
 async function createTechnician(req, res) {
     try {
-        console.log(req.body);
         // Validate input data
         const errors = validationResult(req);
         if (!errors.isEmpty()) {

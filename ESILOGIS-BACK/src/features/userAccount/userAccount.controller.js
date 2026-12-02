@@ -1,8 +1,10 @@
 const logger = require("../../utils/logger");
 const prisma = require("../../lib/prisma");
+const { USER_ACCOUNT_SAFE_SELECT } = require("../../lib/selects");
 async function getAllUserAccounts(req, res) {
     try {
         const userAccounts = await prisma.userAccount.findMany({
+            select: USER_ACCOUNT_SAFE_SELECT,
         });
         res.status(200).json({
             success: true,
@@ -27,6 +29,7 @@ async function deleteUserAccount(req, res) {
             data: {
                 isBlocked: true,
             },
+            select: USER_ACCOUNT_SAFE_SELECT,
         });
         res.status(200).json({
             success: true,
@@ -54,6 +57,7 @@ async function unblockUserAccount(req, res) {
             data: {
                 isBlocked: false,
             },
+            select: USER_ACCOUNT_SAFE_SELECT,
         });
         res.status(200).json({
             success: true,

@@ -1,6 +1,10 @@
 const { Role } = require("@prisma/client");
 const prisma = require("../../lib/prisma");
 const logger = require("../../utils/logger");
+const {
+    PERSON_SAFE_SELECT,
+    USER_ACCOUNT_SAFE_SELECT,
+} = require("../../lib/selects");
 const bcrypt = require("bcrypt");
 
 /**
@@ -8,7 +12,6 @@ const bcrypt = require("bcrypt");
  */
 async function createTechnician(personData) {
     try {
-        console.log(personData);
         const result = await prisma.$transaction(async (tx) => {
             // Create the technician record
             const technician = await tx.person.create({
@@ -23,6 +26,7 @@ async function createTechnician(personData) {
                     isTechnician: true,
                     updatedAt: new Date(),
                 },
+                select: PERSON_SAFE_SELECT,
             });
 
             logger.info(`Created technician record: ${technician.id}`);
@@ -45,6 +49,7 @@ async function createTechnician(personData) {
                             },
                         },
                     },
+                    select: USER_ACCOUNT_SAFE_SELECT,
                 });
 
                 logger.info(
@@ -81,7 +86,8 @@ async function getAllTechnicians() {
             orderBy: {
                 createdAt: "desc",
             },
-            include: {
+            select: {
+                ...PERSON_SAFE_SELECT,
                 userAccount: {
                     select: {
                         id: true,
@@ -105,7 +111,8 @@ async function getTechnicianById(technicianId){
     try {
         const technician = await prisma.person.findUnique({
             where: { id: parseInt(technicianId) },
-            include: {
+            select: {
+                ...PERSON_SAFE_SELECT,
                 userAccount: {
                     select: {
                         id: true,
@@ -159,6 +166,7 @@ async function updateTechnician(updatedData) {
                 lastName: updatedData.lastName,
                 updatedAt: new Date(),
             },
+            select: PERSON_SAFE_SELECT,
         });
 
         logger.info(`Updated technician: ${technician.id}`);
@@ -193,6 +201,7 @@ async function deleteTechnician(technicianId) {
                 updatedAt: new Date(),
                 retiredAt: new Date(),
             },
+            select: PERSON_SAFE_SELECT,
         });
 
         // blocking his account
@@ -205,6 +214,7 @@ async function deleteTechnician(technicianId) {
             data: {
                 isBlocked: true,
             },
+            select: USER_ACCOUNT_SAFE_SELECT,
         });
 
         logger.info(`Retired technician: ${technician.id}`);

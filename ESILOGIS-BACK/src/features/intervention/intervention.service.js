@@ -9,6 +9,7 @@ const {
 } = require("@prisma/client");
 const prisma = require("../../lib/prisma");
 const logger = require("../../utils/logger");
+const { PERSON_SAFE_SELECT, USER_ACCOUNT_SAFE_SELECT } = require("../../lib/selects");
 const {
     sendNotificationToAdmins,
     notifyTechniciansAssigned,
@@ -31,8 +32,8 @@ const INTERVENTION_SORT_FIELDS = new Set([
 ]);
 
 const INTERVENTION_LIST_INCLUDE = {
-    reportedBy: true,
-    assignees: { include: { person: true } },
+    reportedBy: { select: USER_ACCOUNT_SAFE_SELECT },
+    assignees: { include: { person: { select: PERSON_SAFE_SELECT } } },
     equipment: true,
     location: true,
 };
@@ -111,17 +112,17 @@ async function getInterventionById(interventionId) {
             id: parseInt(interventionId),
         },
         include: {
-            reportedBy: true,
+            reportedBy: { select: USER_ACCOUNT_SAFE_SELECT },
             assignees: {
                 include: {
-                    person: true,
+                    person: { select: PERSON_SAFE_SELECT },
                 },
             },
             equipment: true,
             location: true,
             history: {
                 include: {
-                    loggedBy: true,
+                    loggedBy: { select: PERSON_SAFE_SELECT },
                 },
                 orderBy: {
                     loggedAt: "desc",
@@ -290,9 +291,9 @@ async function planifyIntervention(data) {
                     location: true,
                     equipment: true,
                     assignees: {
-                        include: { person: true },
+                        include: { person: { select: PERSON_SAFE_SELECT } },
                     },
-                    reportedBy: true,
+                    reportedBy: { select: USER_ACCOUNT_SAFE_SELECT },
                 },
             });
         });
@@ -427,7 +428,8 @@ async function assignIntervention(interventionIds, technicianIds, adminUserId) {
                 in: technicianIds.map((id) => parseInt(id)),
             },
         },
-        include: {
+        select: {
+            ...PERSON_SAFE_SELECT,
             userAccount: {
                 select: { id: true, email: true },
             },
@@ -492,8 +494,8 @@ async function assignIntervention(interventionIds, technicianIds, adminUserId) {
                 include: {
                     location: true,
                     equipment: true,
-                    reportedBy: true,
-                    assignees: { include: { person: true } },
+                    reportedBy: { select: USER_ACCOUNT_SAFE_SELECT },
+                    assignees: { include: { person: { select: PERSON_SAFE_SELECT } } },
                 },
                 orderBy: { id: "asc" },
             });
@@ -538,10 +540,10 @@ async function pauseIntervention(interventionId, userId) {
             include: {
                 location: true,
                 equipment: true,
-                reportedBy: true,
+                reportedBy: { select: USER_ACCOUNT_SAFE_SELECT },
                 assignees: {
                     include: {
-                        person: true,
+                        person: { select: PERSON_SAFE_SELECT },
                     },
                 },
                 pauses: true,
@@ -558,7 +560,7 @@ async function pauseIntervention(interventionId, userId) {
         // getting the personId
         const user = await tx.userAccount.findUnique({
             where: { id: userId },
-            include: { person: true },
+            select: { person: { select: { id: true } } },
         });
 
         const personId = user.person.id;
@@ -591,7 +593,7 @@ async function resumeIntervention(interventionId, userId) {
     // Get the user's person record before starting the transaction
     const user = await prisma.userAccount.findUnique({
         where: { id: userId },
-        include: { person: true },
+        select: { person: { select: { id: true } } },
     });
 
     if (!user || !user.person) {
@@ -625,10 +627,10 @@ async function resumeIntervention(interventionId, userId) {
             include: {
                 location: true,
                 equipment: true,
-                reportedBy: true,
+                reportedBy: { select: USER_ACCOUNT_SAFE_SELECT },
                 assignees: {
                     include: {
-                        person: true,
+                        person: { select: PERSON_SAFE_SELECT },
                     },
                 },
             },
@@ -665,12 +667,12 @@ async function resolveIntervention(interventionId, resolutionData, userId) {
         include: {
             assignees: {
                 include: {
-                    person: true
+                    person: { select: PERSON_SAFE_SELECT }
                 }
             },
             location: true,
             equipment: true,
-            reportedBy: true,
+            reportedBy: { select: USER_ACCOUNT_SAFE_SELECT },
         },
     });
 
@@ -681,7 +683,10 @@ async function resolveIntervention(interventionId, resolutionData, userId) {
     // Get user's person record and role
     const user = await prisma.userAccount.findUnique({
         where: { id: userId },
-        include: { person: true },
+        select: {
+            role: true,
+            person: { select: { id: true } },
+        },
     });
     
     // Check permission: either admin or one of the assigned persons
@@ -715,10 +720,10 @@ async function resolveIntervention(interventionId, resolutionData, userId) {
             include: {
                 equipment: true,
                 location: true,
-                reportedBy: true,
+                reportedBy: { select: USER_ACCOUNT_SAFE_SELECT },
                 assignees: {
                     include: {
-                        person: true,
+                        person: { select: PERSON_SAFE_SELECT },
                     },
                 },
             },
@@ -818,10 +823,10 @@ async function resolveIntervention(interventionId, resolutionData, userId) {
                 include: {
                     equipment: true,
                     location: true,
-                    reportedBy: true,
+                    reportedBy: { select: USER_ACCOUNT_SAFE_SELECT },
                     assignees: {
                         include: {
-                            person: true,
+                            person: { select: PERSON_SAFE_SELECT },
                         },
                     },
                 },
@@ -844,6 +849,7 @@ async function getMyAssignedInterventions(userId, query = {}) {
         where: {
             userAccountId: userId,
         },
+        select: { id: true },
     });
 
     if (!person) {

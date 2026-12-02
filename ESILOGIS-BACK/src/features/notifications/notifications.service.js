@@ -67,6 +67,7 @@ async function sendNotificationToAdmins(message, interventionData = {}) {
                 role: Role.ADMIN,
                 isBlocked: false,
             },
+            select: { id: true, email: true },
         });
 
         if (admins.length === 0) {

@@ -11,6 +11,7 @@ const {
 const { emailQueue } = require("../../lib/job-queue");
 
 const prisma = require("../../lib/prisma");
+const { USER_ACCOUNT_SAFE_SELECT } = require("../../lib/selects");
 
 // Register a new user
 async function registerUser({ email, password, role }) {
@@ -33,6 +34,8 @@ async function registerUser({ email, password, role }) {
             passwordHash: hashedPassword,
             role,
         },
+        // Never serialize the hash back to the caller.
+        select: USER_ACCOUNT_SAFE_SELECT,
     });
     if (user) {
         logger.info(`User registered: ${email}`);
@@ -43,6 +46,9 @@ async function registerUser({ email, password, role }) {
 }
 
 async function findUserByEmail(email) {
+    // Login needs the hash for bcrypt.compare, so this internal lookup keeps
+    // the full row. It is never returned directly; the controller responds
+    // with a token and role only.
     return prisma.userAccount.findUnique({ where: { email } });
 }
 
@@ -53,6 +59,7 @@ async function findOrCreateGoogleUser(profile) {
     // Try to find the user by email first
     const existingUser = await prisma.userAccount.findUnique({
         where: { email },
+        select: USER_ACCOUNT_SAFE_SELECT,
     });
 
     if (existingUser) {
@@ -69,6 +76,7 @@ async function findOrCreateGoogleUser(profile) {
             email,
             role: Role.USER,
         },
+        select: USER_ACCOUNT_SAFE_SELECT,
     });
 
     logger.info(`New user created: ${newUser.email}`);
@@ -80,6 +88,7 @@ async function generateResetToken(email) {
     // getting the user
     const user = await prisma.userAccount.findUnique({
         where: { email },
+        select: { id: true },
     });
 
     if(!user){
