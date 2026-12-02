@@ -1,4 +1,10 @@
 # Next.js build output
 .next/
+out/
 # Node modules
 node_modules/
+
+# Environment files (never commit secrets)
+.env
+.env.*
+!.env.example
