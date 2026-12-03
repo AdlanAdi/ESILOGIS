@@ -10,6 +10,7 @@ import Image from 'next/image';
 import { Loader, AlertCircle, AlertTriangle, CheckCircle,FileDown } from 'lucide-react';
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
+import { useStaticList } from '@/hooks/useStaticList';
 
 // ------------------- UTILITY CONSTANTS -------------------
 
@@ -118,6 +119,7 @@ export default function InterventionsPage() {
     reports: [],
     staffMembers: []
   });
+  const { items: staffData } = useStaticList('/api/technicians');
 
   // Server-side list state. /api/intervention is paginated (default 50, cap
   // 100), so page/search/filters have to be sent to the API instead of
@@ -250,33 +252,20 @@ export default function InterventionsPage() {
   }, []);
 
   // -------------- DATA FETCHING --------------
-  // Fetch staff members (technicians)
+  // Technicians are a static reference list, cached by SWR.
   useEffect(() => {
-    const fetchStaff = async () => {
-      try {
-        if (!checkAuth()) return;
-        
-        const data = await apiRequest('technicians');
-        
-        if (data.success && Array.isArray(data.data)) {
-          setData(prev => ({
-            ...prev,
-            staffMembers: data.data.map(user => ({
-              id: user.id,
-              name: `${user.firstName || ''} ${user.lastName || ''}`.trim() || user.email,
-              role: user.role || 'Staff',
-              email: user.email
-            }))
-          }));
-        }
-      } catch (error) {
-        handleApiError(error, 'fetching staff members');
-        setUiState(prev => ({ ...prev, error: `Failed to load technicians: ${error.message}` }));
-      }
-    };
-    
-    fetchStaff();
-  }, [apiRequest, checkAuth, handleApiError]);
+    if (!staffData.length) return;
+
+    setData(prev => ({
+      ...prev,
+      staffMembers: staffData.map(user => ({
+        id: user.id,
+        name: `${user.firstName || ''} ${user.lastName || ''}`.trim() || user.email,
+        role: user.role || 'Staff',
+        email: user.email
+      }))
+    }));
+  }, [staffData]);
   
   // Transform API data to component format
   const transformInterventionData = useCallback((items) => {
@@ -331,10 +320,18 @@ export default function InterventionsPage() {
     let rows = Array.isArray(first.data) ? first.data : [];
     const totalPages = first.pagination?.totalPages ?? 1;
 
-    for (let page = 2; page <= totalPages; page++) {
-      params.set("page", String(page));
-      const next = await apiRequest(`intervention?${params.toString()}`);
-      if (Array.isArray(next.data)) rows = rows.concat(next.data);
+    // Fetch the remaining pages concurrently instead of one after another.
+    if (totalPages > 1) {
+      const rest = await Promise.all(
+        Array.from({ length: totalPages - 1 }, (_, i) => {
+          const page = i + 2;
+          params.set("page", String(page));
+          return apiRequest(`intervention?${params.toString()}`);
+        })
+      );
+      for (const next of rest) {
+        if (Array.isArray(next.data)) rows = rows.concat(next.data);
+      }
     }
 
     return transformInterventionData(rows);

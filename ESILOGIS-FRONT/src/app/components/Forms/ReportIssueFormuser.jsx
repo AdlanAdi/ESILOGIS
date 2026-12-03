@@ -3,6 +3,7 @@ import { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import { Search, X, Plus, Camera } from "lucide-react";
 import ConfirmReportPopup from "../popups/ConfirmReportPopup";
+import { useStaticList } from "@/hooks/useStaticList";
 
 export default function ReportIssueFormUser({ 
   onScanClick, 
@@ -27,6 +28,15 @@ export default function ReportIssueFormUser({
   const searchInputRef = useRef(null);
   const [fileList, setFileList] = useState([...attachedFiles]);
   const [showConfirmPopup, setShowConfirmPopup] = useState(false);
+  const { items: locationsData, isLoading: locationsLoading } =
+    useStaticList("/api/location");
+
+  // Keep the local list in sync with the shared SWR cache. The form still
+  // guards its location dropdown with isLoading, as before.
+  useEffect(() => {
+    setLocations(locationsData);
+    setIsLoading(locationsLoading);
+  }, [locationsData, locationsLoading]);
 
   // Priority state and fetching priorities from API
   const [priority, setPriority] = useState(""); // selected priority
@@ -74,52 +84,6 @@ export default function ReportIssueFormUser({
   useEffect(() => {
     setFileList([...attachedFiles]);
   }, [attachedFiles]);
-
-  useEffect(() => {
-    async function fetchLocations() {
-      try {
-        setIsLoading(true);
-        const response = await fetch("http://localhost:3001/api/location", {
-          method: "GET",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${sessionStorage.getItem("token")}`,
-          },
-        });
-
-        if (!response.ok) {
-          throw new Error(`HTTP error! status: ${response.status}`);
-        }
-
-        const data = await response.json();
-        const locationsArray = Array.isArray(data)
-          ? data
-          : Array.isArray(data.data)
-          ? data.data
-          : [];
-        setLocations(locationsArray);
-      } catch (err) {
-        setError("Failed to load locations");
-        setLocations([]);
-        console.error("Error fetching locations:", err);
-        
-        // For development, provide mock data
-        if (process.env.NODE_ENV === 'development') {
-          setLocations([
-            { id: 1, name: 'Building A' },
-            { id: 2, name: 'Building B' },
-            { id: 3, name: 'Cafeteria' },
-            { id: 4, name: 'Library' },
-            { id: 5, name: 'Classroom 101' },
-          ]);
-        }
-      } finally {
-        setIsLoading(false);
-      }
-    }
-
-    fetchLocations();
-  }, []);
 
   useEffect(() => {
     async function fetchEquipmentByLocation() {

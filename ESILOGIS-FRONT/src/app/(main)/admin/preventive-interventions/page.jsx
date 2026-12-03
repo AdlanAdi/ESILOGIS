@@ -9,6 +9,9 @@ import Image from "next/image";
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { CheckCircle, AlertCircle, AlertTriangle, Loader } from "lucide-react";
+import useSWR from "swr";
+import useSWRMutation from "swr/mutation";
+import { api, unwrapList } from "@/lib/api";
 
 export default function InterventionsPage() {
     const router = useRouter();
@@ -146,68 +149,51 @@ export default function InterventionsPage() {
         }
     };
 
-    // Fetch technicians from API
+    // Fetch technicians from API. This is a static list: SWR caches it for
+    // five minutes and dedupes concurrent mounts, so navigating back to this
+    // page does not refetch it.
     const [technicians, setTechnicians] = useState([]);
-    
-    const fetchTechnicians = async () => {
-        try {
-            const response = await fetch("http://localhost:3001/api/technicians", {
-                method: "GET",
-                headers: {
-                    "Content-Type": "application/json",
-                    "Authorization": `Bearer ${sessionStorage.getItem("token")}`,
-                },
-            });
+    const { data: techniciansData } = useSWR("/api/technicians");
 
-            if (!response.ok) {
-                if (response.status === 401) {
-                    // Auth error handled by fetchInterventions
-                    return;
-                }
-                throw new Error(`Failed to fetch technicians: ${response.status}`);
-            }
+    // Bulk writes. SWR mutations give these actions a single, deduped trigger
+    // and reuse the shared api client (auth header + normalized errors).
+    const { trigger: triggerBulkUpdate } = useSWRMutation(
+        "/api/intervention/bulk-update",
+        (_key, { arg: { ids, payload } }) =>
+            Promise.all(
+                ids.map((id) =>
+                    api.put(`/api/intervention/${id}`, payload).then(() => id)
+                )
+            )
+    );
 
-            const result = await response.json();
-            
-            if (result.success && Array.isArray(result.data)) {
-                const formattedTechnicians = result.data.map(tech => ({
-                    id: tech.id,
-                    name: `${tech.firstName || ""} ${tech.lastName || ""}`.trim(),
-                    avatar: tech.avatarUrl || "https://randomuser.me/api/portraits/men/1.jpg",
-                }));
-                setTechnicians(formattedTechnicians);
-            } else {
-                // Fallback to example data if API response is invalid
-                setTechnicians([
-                    {
-                        id: 1,
-                        name: "John Doe",
-                        avatar: "https://randomuser.me/api/portraits/men/1.jpg",
-                    },
-                    {
-                        id: 2,
-                        name: "Jane Smith",
-                        avatar: "https://randomuser.me/api/portraits/women/2.jpg",
-                    },
-                ]);
-            }
-        } catch (error) {
-            console.error("Error fetching technicians:", error);
-            // Fallback to example data on error
-            setTechnicians([
-                {
-                    id: 1,
-                    name: "John Doe",
-                    avatar: "https://randomuser.me/api/portraits/men/1.jpg",
-                },
-                {
-                    id: 2,
-                    name: "Jane Smith",
-                    avatar: "https://randomuser.me/api/portraits/women/2.jpg",
-                },
-            ]);
-        }
-    };
+    const { trigger: triggerBulkDelete } = useSWRMutation(
+        "/api/intervention/bulk-delete",
+        (_key, { arg: { ids } }) =>
+            Promise.all(
+                ids.map((id) =>
+                    api.delete(`/api/intervention/${id}`).then(() => id)
+                )
+            )
+    );
+
+    const { trigger: triggerAssignWorkers } = useSWRMutation(
+        "/api/intervention/assign-multiple",
+        (_key, { arg }) => api.post("/api/intervention/assign-multiple", arg)
+    );
+
+    useEffect(() => {
+        const list = unwrapList(techniciansData);
+        if (!list.length) return;
+
+        setTechnicians(
+            list.map(tech => ({
+                id: tech.id,
+                name: `${tech.firstName || ""} ${tech.lastName || ""}`.trim() || tech.email,
+                avatar: tech.avatarUrl || "https://randomuser.me/api/portraits/men/1.jpg",
+            }))
+        );
+    }, [techniciansData]);
 
     // Refetch on mount and whenever paging/search/filters change. Debounced so
     // typing doesn't fire a request per keystroke.
@@ -219,111 +205,74 @@ export default function InterventionsPage() {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [query]);
 
-    useEffect(() => {
-        fetchTechnicians();
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, []);
-
     // API integration for handlers
-    const handleStatusChange = async (ids, status) => {
+    // Bulk actions run the per-id writes in parallel. Status, priority and
+    // cancellation all go through PUT /api/intervention/:id; there are no
+    // /status, /priority or /cancel sub-routes on the backend.
+    const runBulkUpdate = async (ids, payload, label) => {
         try {
-            // Show loading toast
-            showToast('Updating status...', 'info');
-            
-            // Perform updates one by one
-            for (const id of ids) {
-                const response = await fetch(`http://localhost:3001/api/intervention/${id}/status`, {
-                    method: "PUT",
-                    headers: {
-                        "Content-Type": "application/json",
-                        "Authorization": `Bearer ${sessionStorage.getItem("token")}`,
-                    },
-                    body: JSON.stringify({ status: status.toUpperCase() }),
-                });
-                
-                if (!response.ok) {
-                    throw new Error(`Failed to update status for intervention ${id}: ${response.status}`);
-                }
-            }
-            
-            // Update local state to reflect changes immediately
-            setInterventions(prev => 
-                prev.map(intervention => 
-                    ids.includes(intervention.id) 
-                        ? { ...intervention, status: status.toUpperCase() } 
-                        : intervention
-                )
-            );
-            
-            showToast(`Status updated to ${status}`, 'success');
-            return true;
+            showToast(`${label}...`, 'info');
+
+            return await triggerBulkUpdate({ ids, payload });
         } catch (error) {
-            console.error("Error updating status:", error);
-            showToast(`Failed to update status: ${error.message}`, 'error');
-            return false;
+            console.error(`Error during bulk ${label}:`, error);
+            showToast(`Failed: ${error.message}`, 'error');
+            return null;
         }
     };
 
+    const handleStatusChange = async (ids, status) => {
+        const updated = await runBulkUpdate(
+            ids,
+            { status: status.toUpperCase() },
+            'Updating status'
+        );
+        if (!updated) return false;
+
+        setInterventions(prev =>
+            prev.map(intervention =>
+                ids.includes(intervention.id)
+                    ? { ...intervention, status: status.toUpperCase() }
+                    : intervention
+            )
+        );
+
+        showToast(`Status updated to ${status}`, 'success');
+        return true;
+    };
+
     const handlePriorityChange = async (ids, priority) => {
-        try {
-            showToast('Updating priority...', 'info');
-            
-            for (const id of ids) {
-                const response = await fetch(`http://localhost:3001/api/intervention/${id}/priority`, {
-                    method: "PUT",
-                    headers: {
-                        "Content-Type": "application/json",
-                        "Authorization": `Bearer ${sessionStorage.getItem("token")}`,
-                    },
-                    body: JSON.stringify({ priority: priority.toUpperCase() }),
-                });
-                
-                if (!response.ok) {
-                    throw new Error(`Failed to update priority for intervention ${id}: ${response.status}`);
-                }
-            }
-            
-            // Update local state
-            setInterventions(prev => 
-                prev.map(intervention => 
-                    ids.includes(intervention.id) 
-                        ? { ...intervention, priority: formatPriority(priority.toUpperCase()) } 
-                        : intervention
-                )
-            );
-            
-            showToast(`Priority updated to ${priority}`, 'success');
-            return true;
-        } catch (error) {
-            console.error("Error updating priority:", error);
-            showToast(`Failed to update priority: ${error.message}`, 'error');
-            return false;
-        }
+        const updated = await runBulkUpdate(
+            ids,
+            { priority: priority.toUpperCase() },
+            'Updating priority'
+        );
+        if (!updated) return false;
+
+        setInterventions(prev =>
+            prev.map(intervention =>
+                ids.includes(intervention.id)
+                    ? { ...intervention, priority: formatPriority(priority.toUpperCase()) }
+                    : intervention
+            )
+        );
+
+        showToast(`Priority updated to ${priority}`, 'success');
+        return true;
     };
 
     const handleAssignWorkers = async (interventionIds, technicianIds) => {
         try {
             showToast('Assigning technicians...', 'info');
-            
-            for (const interventionId of interventionIds) {
-                const response = await fetch(`http://localhost:3001/api/intervention/${interventionId}/assignees`, {
-                    method: "POST",
-                    headers: {
-                        "Content-Type": "application/json",
-                        "Authorization": `Bearer ${sessionStorage.getItem("token")}`,
-                    },
-                    body: JSON.stringify({ personIds: technicianIds }),
-                });
-                
-                if (!response.ok) {
-                    throw new Error(`Failed to assign technicians to intervention ${interventionId}: ${response.status}`);
-                }
-            }
-            
+
+            // Single batch call; the backend writes every assignment in one
+            // transaction instead of one request per intervention.
+            await triggerAssignWorkers({ interventionIds, technicianIds });
+
             // Update local state with the newly assigned technicians
             const assignedTechs = technicians.filter(tech => technicianIds.includes(tech.id));
-            
-            setInterventions(prev => 
+
+            setInterventions(prev =>
                 prev.map(intervention => {
                     if (interventionIds.includes(intervention.id)) {
                         return {
@@ -341,7 +290,7 @@ export default function InterventionsPage() {
                     return intervention;
                 })
             );
-            
+
             showToast('Technicians assigned successfully', 'success');
             return true;
         } catch (error) {
@@ -352,58 +301,26 @@ export default function InterventionsPage() {
     };
 
     const handleCancelIntervention = async (ids) => {
-        try {
-            showToast('Cancelling interventions...', 'info');
-            
-            for (const id of ids) {
-                const response = await fetch(`http://localhost:3001/api/intervention/${id}/cancel`, {
-                    method: "PUT",
-                    headers: {
-                        "Content-Type": "application/json",
-                        "Authorization": `Bearer ${sessionStorage.getItem("token")}`,
-                    },
-                });
-                
-                if (!response.ok) {
-                    throw new Error(`Failed to cancel intervention ${id}: ${response.status}`);
-                }
-            }
-            
-            // Update local state
-            setInterventions(prev => 
-                prev.map(intervention => 
-                    ids.includes(intervention.id) 
-                        ? { ...intervention, status: "CANCELLED" } 
-                        : intervention
-                )
-            );
-            
-            showToast('Interventions cancelled successfully', 'success');
-            return true;
-        } catch (error) {
-            console.error("Error cancelling interventions:", error);
-            showToast(`Failed to cancel interventions: ${error.message}`, 'error');
-            return false;
-        }
+        const updated = await runBulkUpdate(ids, { status: "CANCELLED" }, 'Cancelling interventions');
+        if (!updated) return false;
+
+        setInterventions(prev =>
+            prev.map(intervention =>
+                ids.includes(intervention.id)
+                    ? { ...intervention, status: "CANCELLED" }
+                    : intervention
+            )
+        );
+
+        showToast('Interventions cancelled successfully', 'success');
+        return true;
     };
 
     const handleDeleteIntervention = async (ids) => {
         try {
             showToast('Deleting interventions...', 'info');
-            
-            for (const id of ids) {
-                const response = await fetch(`http://localhost:3001/api/intervention/${id}`, {
-                    method: "DELETE",
-                    headers: {
-                        "Authorization": `Bearer ${sessionStorage.getItem("token")}`,
-                    },
-                });
-                
-                if (!response.ok) {
-                    throw new Error(`Failed to delete intervention ${id}: ${response.status}`);
-                }
-            }
-            
+
+            await triggerBulkDelete({ ids });
             // Remove deleted interventions from local state
             setInterventions(prev => prev.filter(intervention => !ids.includes(intervention.id)));
             

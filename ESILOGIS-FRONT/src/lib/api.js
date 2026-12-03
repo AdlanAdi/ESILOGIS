@@ -70,6 +70,22 @@ export const api = {
 };
 
 /**
+ * Default SWR fetcher. Keys are API paths such as "/api/location", so the
+ * same token handling and error normalization as the rest of the app applies.
+ */
+export const fetcher = (path) => apiRequest(path);
+
+/**
+ * Normalize the two list shapes the API returns: a bare array, or
+ * { success, data: [...] }.
+ */
+export function unwrapList(data) {
+    if (Array.isArray(data)) return data;
+    if (data && Array.isArray(data.data)) return data.data;
+    return [];
+}
+
+/**
  * Build a query string from an object, skipping undefined/null/empty values.
  * @param {Record<string, any>} params
  * @returns {string} "?key=val&..." or ""

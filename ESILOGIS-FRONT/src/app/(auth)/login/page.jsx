@@ -34,7 +34,27 @@ export default function Login() {
   const handleOAuthRedirect = async (token, role) => {
     try {
       sessionStorage.setItem("token", token);
-      
+
+      // OAuth only puts a token in the URL, so hydrate the session user from
+      // the API before the redirect. If that fails, keep the role we were
+      // given and let the app fall back to the email-less profile.
+      try {
+        const meResponse = await fetch("http://localhost:3001/auth/me", {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        if (meResponse.ok) {
+          const me = await meResponse.json();
+          sessionStorage.setItem(
+            "user",
+            JSON.stringify(me.user ?? { role })
+          );
+        } else {
+          sessionStorage.setItem("user", JSON.stringify({ role }));
+        }
+      } catch {
+        sessionStorage.setItem("user", JSON.stringify({ role }));
+      }
+
       // Show success message
       setSuccessMessage("Login successful! ...");
       
@@ -82,10 +102,13 @@ export default function Login() {
         // Save authentication data
         sessionStorage.setItem("token", data.token);
         sessionStorage.setItem("roleId", data.roleId);
-        // Dashboard and role-aware views read the role from this object.
+        // Dashboard and role-aware views read the role from this object; the
+        // backend now returns the full safe session user.
         sessionStorage.setItem(
           "user",
-          JSON.stringify({ role: data.role, email: formDataObj.email })
+          JSON.stringify(
+            data.user ?? { role: data.role, email: formDataObj.email }
+          )
         );
         
         // Show success message

@@ -35,11 +35,24 @@ async function login(req, res) {
             success: true,
             token,
             role: user.role,
+            user: authService.toSessionUser(user),
             message: "Login successful",
         });
     } catch (error) {
         logger.error(`Login error: ${error.message}`);
         res.status(500).json({ error: error.message });
+    }
+}
+
+// Return the signed-in user for the current token. Used by the client to
+// hydrate sessionStorage after an OAuth redirect or a legacy session.
+async function me(req, res) {
+    try {
+        const user = await authService.getCurrentUser(req.user.id);
+        res.json({ success: true, user });
+    } catch (error) {
+        logger.error(`Current user lookup failed: ${error.message}`);
+        res.status(404).json({ success: false, message: "User not found" });
     }
 }
 
@@ -176,6 +189,7 @@ async function resetPassword(req, res) {
 module.exports = {
     register,
     login,
+    me,
     googleLogin,
     googleAuthCallback,
     authSuccess,

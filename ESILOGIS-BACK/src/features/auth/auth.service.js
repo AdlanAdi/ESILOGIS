@@ -45,11 +45,47 @@ async function registerUser({ email, password, role }) {
     return user;
 }
 
+// Shape returned to the client for the signed-in user. Person names are used
+// as a fallback because technician accounts may only carry a Person row.
+function toSessionUser(user) {
+    return {
+        id: user.id,
+        email: user.email,
+        role: user.role,
+        firstName: user.firstName ?? user.person?.firstName ?? null,
+        lastName: user.lastName ?? user.person?.lastName ?? null,
+        personId: user.person?.id ?? null,
+    };
+}
+
 async function findUserByEmail(email) {
-    // Login needs the hash for bcrypt.compare, so this internal lookup keeps
-    // the full row. It is never returned directly; the controller responds
-    // with a token and role only.
-    return prisma.userAccount.findUnique({ where: { email } });
+    // Login needs the hash for bcrypt.compare, so this internal lookup is the
+    // only place that selects it. It is never returned directly; the
+    // controller responds with a token plus the safe session user.
+    return prisma.userAccount.findUnique({
+        where: { email },
+        select: {
+            ...USER_ACCOUNT_SAFE_SELECT,
+            passwordHash: true,
+            person: { select: { id: true, firstName: true, lastName: true } },
+        },
+    });
+}
+
+async function getCurrentUser(userId) {
+    const user = await prisma.userAccount.findUnique({
+        where: { id: userId },
+        select: {
+            ...USER_ACCOUNT_SAFE_SELECT,
+            person: { select: { id: true, firstName: true, lastName: true } },
+        },
+    });
+
+    if (!user) {
+        throw new Error("User not found");
+    }
+
+    return toSessionUser(user);
 }
 
 async function findOrCreateGoogleUser(profile) {
@@ -170,6 +206,8 @@ module.exports = {
     registerUser,
     findUserByEmail,
     findOrCreateGoogleUser,
+    getCurrentUser,
+    toSessionUser,
     generateResetToken,
     resetPassword,
 };

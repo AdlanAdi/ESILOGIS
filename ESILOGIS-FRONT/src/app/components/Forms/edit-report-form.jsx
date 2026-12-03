@@ -4,6 +4,7 @@ import { useEffect, useState, useRef } from "react";
 import { ChevronDown, X, Search, UserPlus, Camera, Upload, ZoomIn } from "lucide-react";
 import Image from "next/image";  
 import Link from "next/link";
+import { useStaticList } from "@/hooks/useStaticList";
 
 export default function ReportForm({
   location, setLocation,
@@ -51,6 +52,17 @@ export default function ReportForm({
     locations: null,
     technicians: null
   });
+  const {
+    items: locationsData,
+    isLoading: locationsLoading,
+    error: locationsError,
+    mutate: mutateLocations,
+  } = useStaticList("/api/location");
+  const {
+    items: techniciansData,
+    isLoading: techniciansLoading,
+    error: techniciansError,
+  } = useStaticList("/api/technicians");
   
   // Handle form submission
   const handleSubmit = async (e) => {
@@ -108,115 +120,36 @@ export default function ReportForm({
     }
   };
 
-  // Fetch locations from API
+  // Locations and technicians come from the shared SWR cache. Map them to the
+  // option shapes this form renders.
   useEffect(() => {
-    const fetchLocations = async () => {
-      if (typeof window === 'undefined') return; // Skip on server-side
-      
-      setLoading(prev => ({ ...prev, locations: true }));
-      setError(prev => ({ ...prev, locations: null }));
-      
-      try {
-        const token = sessionStorage.getItem('token');
-        if (!token) {
-          throw new Error('Authentication required. Please log in.');
-        }
-        
-        const response = await fetch('http://localhost:3001/api/location', {
-          method: 'GET',
-          headers: {
-            'Content-Type': 'application/json',
-            'Authorization': `Bearer ${token}`
-          }
-        });
-        
-        if (!response.ok) {
-          throw new Error(`Error: ${response.status} ${response.statusText}`);
-        }
-        
-        const data = await response.json();
-        console.log('Locations fetched:', data);
-        
-        // Map API data to the format our component expects
-        const mappedLocations = Array.isArray(data) 
-          ? data.map(loc => ({ value: loc.name, label: loc.name, id: loc.id }))
-          : data.data && Array.isArray(data.data)
-            ? data.data.map(loc => ({ value: loc.name, label: loc.name, id: loc.id }))
-            : [];
-        
-        setLocationOptions(mappedLocations);
-      } catch (err) {
-        console.error('Error fetching locations:', err);
-        setError(prev => ({ ...prev, locations: err.message }));
-      } finally {
-        setLoading(prev => ({ ...prev, locations: false }));
-      }
-    };
-    
-    fetchLocations();
-  }, []);
-  
-  // Fetch technicians from API
+    setLocationOptions(
+      locationsData.map(loc => ({ value: loc.name, label: loc.name, id: loc.id }))
+    );
+    setLoading(prev => ({ ...prev, locations: locationsLoading }));
+    setError(prev => ({
+      ...prev,
+      locations: locationsError?.message ?? null
+    }));
+  }, [locationsData, locationsLoading, locationsError]);
+
   useEffect(() => {
-    const fetchTechnicians = async () => {
-      if (typeof window === 'undefined') return; // Skip on server-side
-      
-      setLoading(prev => ({ ...prev, technicians: true }));
-      setError(prev => ({ ...prev, technicians: null }));
-      
-      try {
-        const token = sessionStorage.getItem('token');
-        if (!token) {
-          throw new Error('Authentication required. Please log in.');
-        }
-        
-        const response = await fetch('http://localhost:3001/api/technicians', {
-          method: 'GET',
-          headers: {
-            'Content-Type': 'application/json',
-            'Authorization': `Bearer ${token}`
-          }
-        });
-        
-        if (!response.ok) {
-          throw new Error(`Error: ${response.status} ${response.statusText}`);
-        }
-        
-        const data = await response.json();
-        console.log('Technicians fetched:', data);
-        
-        // Map API data to the format our component expects
-        const mappedTechnicians = Array.isArray(data)
-          ? data.map(tech => ({
-              id: tech.id,
-              name: `${tech.firstName || ''} ${tech.lastName || ''}`.trim() || tech.email || `User #${tech.id}`,
-              department: tech.department || "Maintenance",
-              email: tech.email || "No email available",
-              phone: tech.phone || "No phone available",
-              avatar: tech.avatar || "https://randomuser.me/api/portraits/men/1.jpg" // Default avatar
-            }))
-          : data.data && Array.isArray(data.data)
-            ? data.data.map(tech => ({
-                id: tech.id,
-                name: `${tech.firstName || ''} ${tech.lastName || ''}`.trim() || tech.email || `User #${tech.id}`,
-                department: tech.department || "Maintenance",
-                email: tech.email || "No email available",
-                phone: tech.phone || "No phone available",
-                avatar: tech.avatar || "https://randomuser.me/api/portraits/men/1.jpg" // Default avatar
-              }))
-            : [];
-        
-        setTechnicians(mappedTechnicians);
-      } catch (err) {
-        console.error('Error fetching technicians:', err);
-        setError(prev => ({ ...prev, technicians: err.message }));
-      } finally {
-        setLoading(prev => ({ ...prev, technicians: false }));
-      }
-    };
-    
-    fetchTechnicians();
-  }, []);
+    setTechnicians(
+      techniciansData.map(tech => ({
+        id: tech.id,
+        name: `${tech.firstName || ''} ${tech.lastName || ''}`.trim() || tech.email || `User #${tech.id}`,
+        department: tech.department || "Maintenance",
+        email: tech.email || "No email available",
+        phone: tech.phone || "No phone available",
+        avatar: tech.avatar || "https://randomuser.me/api/portraits/men/1.jpg"
+      }))
+    );
+    setLoading(prev => ({ ...prev, technicians: techniciansLoading }));
+    setError(prev => ({
+      ...prev,
+      technicians: techniciansError?.message ?? null
+    }));
+  }, [techniciansData, techniciansLoading, techniciansError]);
   
   // Filter locations based on search
   const filteredLocations = locationSearch 
@@ -294,17 +227,19 @@ export default function ReportForm({
         throw new Error(`Error: ${response.status} ${response.statusText}`);
       }
       
-      const newLocation = await response.json();
-      console.log('New location added:', newLocation);
+      const payload = await response.json();
+      console.log('New location added:', payload);
+      const created = payload.data ?? payload;
       
       // Add to locations list
       const locationToAdd = { 
         value: newLocationName, 
         label: newLocationName, 
-        id: newLocation.id || Date.now() // Use returned ID or fallback
+        id: created.id || Date.now() // Use returned ID or fallback
       };
       
       setLocationOptions(prev => [...prev, locationToAdd]);
+      mutateLocations();
       setLocation(newLocationName);
       setShowAddLocationModal(false);
       setNewLocationName("");

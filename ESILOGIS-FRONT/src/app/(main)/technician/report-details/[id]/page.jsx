@@ -10,6 +10,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { Loader, AlertCircle, CheckCircle, AlertTriangle } from 'lucide-react';
 import Breadcrumb from "@/app/components/bread-crumb-nav/Bread-crumb-nav";
+import { useCurrentUser } from "@/hooks/useCurrentUser";
 
 export default function ReportIssueDetailsPage() {
   const router = useRouter();
@@ -63,175 +64,33 @@ export default function ReportIssueDetailsPage() {
     return null;
   };
   
-  // Fetch user profile
+  // Current worker. useCurrentUser reads the login session and, for legacy
+  // or OAuth sessions that only hold a token, falls back to a single deduped
+  // GET /auth/me.
+  const { user: currentUser, error: userError } = useCurrentUser();
+
   useEffect(() => {
-    const fetchUserProfile = async () => {
-      try {
-        // First try to get user from sessionStorage to avoid unnecessary API calls
-        try {
-          const cachedUser = JSON.parse(sessionStorage.getItem('user') || '{}');
-          if (cachedUser && cachedUser.id) {
-            console.log("Using cached user data");
-            setCurrentWorker({
-              id: cachedUser.id,
-              name: `${cachedUser.firstName || ''} ${cachedUser.lastName || ''}`.trim() || cachedUser.email || "Unknown",
-              avatar: `${cachedUser.firstName?.[0] || ''}${cachedUser.lastName?.[0] || ''}` || "?",
-              role: cachedUser.role?.name || cachedUser.role || "Technician"
-            });
-            return; // Exit early if we have cached data
-          }
-        } catch (e) {
-          console.warn("Error reading cached user:", e);
-        }
-        
-        const token = getToken();
-        if (!token) return;
-        
-        console.log("Fetching user profile...");
-        
-        // Try with /me endpoint
-        const response = await fetch("http://localhost:3001/api/auth/me", {
-          headers: {
-            "Authorization": `Bearer ${token}`
-          }
-        });
-        
-        if (!response.ok) {
-          // If 404, try alternative endpoint
-          if (response.status === 404) {
-            console.log("First endpoint not found, trying alternative...");
-            
-            const alternativeResponse = await fetch("http://localhost:3001/api/users/me", {
-              headers: {
-                "Authorization": `Bearer ${token}`
-              }
-            });
-            
-            if (!alternativeResponse.ok) {
-              // Try a third option if needed
-              if (alternativeResponse.status === 404) {
-                console.log("Second endpoint not found, trying third option...");
-                
-                const thirdAttempt = await fetch("http://localhost:3001/api/profile", {
-                  headers: {
-                    "Authorization": `Bearer ${token}`
-                  }
-                });
-                
-                if (!thirdAttempt.ok) {
-                  if (thirdAttempt.status === 401) {
-                    showToast('Session expired. Please login again.', 'error');
-                    setTimeout(() => router.push('/login'), 1500);
-                    return;
-                  }
-                  
-                  // Last resort - use mock data in development mode
-                  if (process.env.NODE_ENV === 'development') {
-                    useMockUserData();
-                    return;
-                  }
-                  
-                  throw new Error(`All profile endpoints failed: ${thirdAttempt.status}`);
-                }
-                
-                const data = await thirdAttempt.json();
-                handleUserData(data);
-                return;
-              }
-              
-              if (alternativeResponse.status === 401) {
-                showToast('Session expired. Please login again.', 'error');
-                setTimeout(() => router.push('/login'), 1500);
-                return;
-              }
-              
-              // Try dev mode fallback
-              if (process.env.NODE_ENV === 'development') {
-                useMockUserData();
-                return;
-              }
-              
-              throw new Error(`Failed to fetch user profile: ${alternativeResponse.status}`);
-            }
-            
-            const data = await alternativeResponse.json();
-            handleUserData(data);
-            return;
-          }
-          
-          if (response.status === 401) {
-            showToast('Session expired. Please login again.', 'error');
-            setTimeout(() => router.push('/login'), 1500);
-            return;
-          }
-          
-          // Try dev mode fallback
-          if (process.env.NODE_ENV === 'development') {
-            useMockUserData();
-            return;
-          }
-          
-          throw new Error(`Failed to fetch user profile: ${response.status}`);
-        }
-        
-        const data = await response.json();
-        handleUserData(data);
-        
-        // Cache the user data for future use
-        if (data && data.data) {
-          sessionStorage.setItem('user', JSON.stringify(data.data));
-        } else if (data) {
-          sessionStorage.setItem('user', JSON.stringify(data));
-        }
-      } catch (error) {
-        console.error("Error fetching user profile:", error);
-        
-        // For development, use mock data
-        if (process.env.NODE_ENV === 'development') {
-          useMockUserData();
-        }
-      }
-    };
-    
-    // Helper function to process user data from different API formats
-    const handleUserData = (data) => {
-      const userData = data.data || data;
-      
-      // Get first letter of first and last name for avatar
-      const initials = `${userData.firstName?.charAt(0) || ''}${userData.lastName?.charAt(0) || ''}`;
-      
-      setCurrentWorker({
-        id: userData.id || "",
-        name: `${userData.firstName || ''} ${userData.lastName || ''}`.trim() || userData.email || "Unknown",
-        avatar: initials || "?",
-        role: userData.role?.name || userData.role || "Technician"
-      });
-    };
-    
-    // Helper to use mock data in development
-    const useMockUserData = () => {
-      console.log("Using mock user data for development");
-      const mockUser = {
-        id: "dev-123",
-        firstName: "Dev",
-        lastName: "User",
-        email: "dev.user@example.com",
-        role: "Technician"
-      };
-      
-      setCurrentWorker({
-        id: mockUser.id,
-        name: `${mockUser.firstName} ${mockUser.lastName}`,
-        avatar: "DU",
-        role: mockUser.role
-      });
-      
-      // Store mock data in session for consistency
-      sessionStorage.setItem('user', JSON.stringify(mockUser));
-    };
-    
-    fetchUserProfile();
-  }, [router]);
+    if (!currentUser?.id) return;
+
+    setCurrentWorker({
+      id: currentUser.id,
+      name:
+        `${currentUser.firstName || ''} ${currentUser.lastName || ''}`.trim() ||
+        currentUser.email ||
+        "Unknown",
+      avatar:
+        `${currentUser.firstName?.[0] || ''}${currentUser.lastName?.[0] || ''}` ||
+        "?",
+      role: currentUser.role?.name || currentUser.role || "Technician",
+    });
+  }, [currentUser]);
+
+  useEffect(() => {
+    if (userError?.status === 401) {
+      showToast('Session expired. Please login again.', 'error');
+      setTimeout(() => router.push('/login'), 1500);
+    }
+  }, [userError, router]);
 
   // Fetch work order details
   useEffect(() => {

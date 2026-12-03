@@ -9,6 +9,7 @@ import AssignePiInterv from "@/app/components/Forms/assigne-intervention-form";
 import Breadcrumb from "@/app/components/bread-crumb-nav/Bread-crumb-nav";
 import { AlertCircle, Loader } from "lucide-react";
 import ScanPopup from "@/app/components/popups/ScanPopup";
+import { useStaticList } from "@/hooks/useStaticList";
 export default function ReportIssueAdminPage() {
   const [isMobile, setIsMobile] = useState(false);
   const [showScanPopup, setShowScanPopup] = useState(false);
@@ -23,6 +24,45 @@ export default function ReportIssueAdminPage() {
   });
   const [error, setError] = useState({ locations: null, technicians: null });
   const [toast, setToast] = useState({ visible: false, message: '', type: '' });
+  const {
+    items: techniciansData,
+    isLoading: techniciansLoading,
+    error: techniciansError,
+  } = useStaticList('/api/technicians');
+  const {
+    items: locationsData,
+    isLoading: locationsLoading,
+    error: locationsError,
+    mutate: mutateLocations,
+  } = useStaticList('/api/location');
+
+  useEffect(() => {
+    setTechnicians(
+      techniciansData.map(tech => ({
+        id: tech.id,
+        name: `${tech.firstName || ''} ${tech.lastName || ''}`.trim() || tech.email,
+        role: tech.role || 'Technician',
+        avatar: `https://ui-avatars.com/api/?name=${encodeURIComponent(`${tech.firstName || ''} ${tech.lastName || ''}`)}`,
+        email: tech.email
+      }))
+    );
+    setLoading(prev => ({ ...prev, technicians: techniciansLoading }));
+    setError(prev => ({
+      ...prev,
+      technicians: techniciansError?.message ?? null
+    }));
+  }, [techniciansData, techniciansLoading, techniciansError]);
+
+  useEffect(() => {
+    setLocations(
+      locationsData.map(loc => ({ value: loc.name, label: loc.name, id: loc.id }))
+    );
+    setLoading(prev => ({ ...prev, locations: locationsLoading }));
+    setError(prev => ({
+      ...prev,
+      locations: locationsError?.message ?? null
+    }));
+  }, [locationsData, locationsLoading, locationsError]);
   
   // Initial form data setup
   const initialFormData = {
@@ -43,123 +83,6 @@ export default function ReportIssueAdminPage() {
     setToast({ visible: true, message, type });
     setTimeout(() => setToast({ visible: false, message: '', type: '' }), 3000);
   };
-
-  // Fetch locations from API
-  useEffect(() => {
-    async function fetchLocations() {
-      try {
-        setLoading(prev => ({ ...prev, locations: true }));
-        setError(prev => ({ ...prev, locations: null }));
-        
-        const token = sessionStorage.getItem('token');
-        if (!token) {
-          throw new Error('Authentication required. Please log in.');
-        }
-        
-        const response = await fetch('http://localhost:3001/api/location', {
-          method: 'GET',
-          headers: {
-            'Content-Type': 'application/json',
-            'Authorization': `Bearer ${token}`
-          }
-        });
-        
-        if (!response.ok) {
-          throw new Error(`Error: ${response.status} ${response.statusText}`);
-        }
-        
-        const data = await response.json();
-        console.log('Locations fetched:', data);
-        
-        // Map API data to the format our component expects
-        const locationData = data.data && Array.isArray(data.data) 
-          ? data.data 
-          : Array.isArray(data) 
-            ? data 
-            : [];
-            
-        const mappedLocations = locationData.map(loc => ({
-          value: loc.name,
-          label: loc.name,
-          id: loc.id
-        }));
-        
-        setLocations(mappedLocations);
-      } catch (err) {
-        console.error('Error fetching locations:', err);
-        setError(prev => ({ ...prev, locations: err.message }));
-        showToast(`Failed to load locations: ${err.message}`, 'error');
-      } finally {
-        setLoading(prev => ({ ...prev, locations: false }));
-      }
-    }
-    
-    if (typeof window !== 'undefined') {
-      fetchLocations();
-    }
-  }, []);
-  
-  // Fetch technicians from API
-  useEffect(() => {
-    async function fetchTechnicians() {
-      try {
-        setLoading(prev => ({ ...prev, technicians: true }));
-        setError(prev => ({ ...prev, technicians: null }));
-        
-        const token = sessionStorage.getItem('token');
-        if (!token) {
-          throw new Error('Authentication required. Please log in.');
-        }
-        
-        const response = await fetch('http://localhost:3001/api/technicians', {
-          method: 'GET',
-          headers: {
-            'Content-Type': 'application/json',
-            'Authorization': `Bearer ${token}`
-          }
-        });
-        
-        if (!response.ok) {
-          throw new Error(`Error: ${response.status} ${response.statusText}`);
-        }
-        
-        const data = await response.json();
-        console.log('Technicians fetched:', data);
-        
-        // Format technicians for our component
-        let formattedTechnicians = [];
-        if (data.success && Array.isArray(data.data)) {
-          formattedTechnicians = data.data.map(tech => ({
-            id: tech.id,
-            name: `${tech.firstName || ''} ${tech.lastName || ''}`.trim() || tech.email,
-            role: tech.role || 'Technician',
-            avatar: `https://ui-avatars.com/api/?name=${encodeURIComponent(`${tech.firstName || ''} ${tech.lastName || ''}`)}`,
-            email: tech.email
-          }));
-        } else if (Array.isArray(data)) {
-          formattedTechnicians = data.map(tech => ({
-            id: tech.id,
-            name: `${tech.firstName || ''} ${tech.lastName || ''}`.trim() || tech.email,
-            role: tech.role || 'Technician',
-            avatar: `https://ui-avatars.com/api/?name=${encodeURIComponent(`${tech.firstName || ''} ${tech.lastName || ''}`)}`,
-            email: tech.email
-          }));
-        }
-        
-        setTechnicians(formattedTechnicians);
-      } catch (err) {
-        console.error('Error fetching technicians:', err);
-        setError(prev => ({ ...prev, technicians: err.message }));
-        showToast(`Failed to load technicians: ${err.message}`, 'error');
-      } finally {
-        setLoading(prev => ({ ...prev, technicians: false }));
-      }
-    }
-    
-    if (typeof window !== 'undefined') {
-      fetchTechnicians();
-    }
-  }, []);
 
   // Handle form submission
   const handleFormSubmit = async (formData) => {
@@ -280,6 +203,7 @@ export default function ReportIssueAdminPage() {
       ];
       
       setLocations(updatedLocations);
+      mutateLocations();
       showToast(`Location "${newLocationData.name}" added successfully`, 'success');
       
       return updatedLocations;

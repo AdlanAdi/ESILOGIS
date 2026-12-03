@@ -4,6 +4,8 @@ import React, { useState, useRef, useEffect } from "react";
 import { useRouter } from 'next/navigation';
 import { ChevronDown, Check, AlertCircle } from "lucide-react";
 import Link from "next/link";
+import useSWR from "swr";
+import { unwrapList } from "@/lib/api";
 
 function AddEquipmentForm({ onScanClick, onSubmit, isSubmitting, error, success }) {
   // Form data state
@@ -19,17 +21,29 @@ function AddEquipmentForm({ onScanClick, onSubmit, isSubmitting, error, success 
     attachedFiles: []
   });
 
-  // API data
-  const [equipmentTypes, setEquipmentTypes] = useState([]);
-  const [locations, setLocations] = useState([]);
-  const [loading, setLoading] = useState({
-    types: true,
-    locations: true
-  });
-  const [fetchError, setFetchError] = useState({
-    types: null,
-    locations: null
-  });
+  // API data. Equipment types and locations are static lists: SWR serves them
+  // from its cache and dedupes concurrent mounts. Both endpoints wrap the
+  // array in { success, data }, so normalize before mapping.
+  const {
+    data: typesData,
+    error: typesError,
+    mutate: mutateTypes
+  } = useSWR('/api/equipment-type');
+  const {
+    data: locationsData,
+    error: locationsError,
+    mutate: mutateLocations
+  } = useSWR('/api/location');
+  const equipmentTypes = unwrapList(typesData);
+  const locations = unwrapList(locationsData);
+  const loading = {
+    types: typesData === undefined && !typesError,
+    locations: locationsData === undefined && !locationsError
+  };
+  const fetchError = {
+    types: typesError?.message ?? null,
+    locations: locationsError?.message ?? null
+  };
 
   // UI state
   const [showTypeDropdown, setShowTypeDropdown] = useState(false);
@@ -50,12 +64,6 @@ function AddEquipmentForm({ onScanClick, onSubmit, isSubmitting, error, success 
   const locationRef = useRef(null);
   const router = useRouter();
 
-  // Fetch equipment types and locations on component mount
-  useEffect(() => {
-    fetchEquipmentTypes();
-    fetchLocations();
-  }, []);
-
   // Handle outside clicks to close dropdowns
   useEffect(() => {
     function handleClickOutside(event) {
@@ -69,66 +77,6 @@ function AddEquipmentForm({ onScanClick, onSubmit, isSubmitting, error, success 
     document.addEventListener("mousedown", handleClickOutside);
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
-
-  // Fetch equipment types from API
-  const fetchEquipmentTypes = async () => {
-    setLoading(prev => ({ ...prev, types: true }));
-    setFetchError(prev => ({ ...prev, types: null }));
-    
-    try {
-      const response = await fetch('http://localhost:3001/api/equipment-type', {
-        method: 'GET',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${sessionStorage.getItem('token')}`
-        }
-      });
-      
-      if (!response.ok) {
-        throw new Error(`Error: ${response.status} ${response.statusText}`);
-      }
-      
-      const data = await response.json();
-      console.log('Fetched equipment types:', data);
-      setEquipmentTypes(Array.isArray(data) ? data : []);
-    } catch (error) {
-      console.error("Error fetching equipment types:", error);
-      setFetchError(prev => ({ ...prev, types: error.message }));
-    } finally {
-      setLoading(prev => ({ ...prev, types: false }));
-    }
-  };
-
-  // Fetch locations from API
-  const fetchLocations = async () => {
-    setLoading(prev => ({ ...prev, locations: true }));
-    setFetchError(prev => ({ ...prev, locations: null }));
-    
-    try {
-      const response = await fetch('http://localhost:3001/api/location', {
-        method: 'GET',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${sessionStorage.getItem('token')}`
-        }
-      });
-      
-      if (!response.ok) {
-        throw new Error(`Error: ${response.status} ${response.statusText}`);
-      }
-      
-      const data = await response.json();
-      console.log('Fetched locations:', data);
-      // Check if the data is directly an array or has a data property
-      setLocations(Array.isArray(data) ? data : 
-                   (data && Array.isArray(data.data)) ? data.data : []);
-    } catch (error) {
-      console.error("Error fetching locations:", error);
-      setFetchError(prev => ({ ...prev, locations: error.message }));
-    } finally {
-      setLoading(prev => ({ ...prev, locations: false }));
-    }
-  };
 
   const handleInputChange = (e) => {
     const { name, value } = e.target;
@@ -201,12 +149,11 @@ function AddEquipmentForm({ onScanClick, onSubmit, isSubmitting, error, success 
         throw new Error(`Error: ${response.status} ${response.statusText}`);
       }
       
-      const newType = await response.json();
-      
-      // Update equipment types list
-      setEquipmentTypes(prev => [...prev, newType]);
-      
-      // Set as selected type
+      const payload = await response.json();
+      const newType = payload.data ?? payload;
+
+      // Refresh the shared cache and select the new type.
+      await mutateTypes();
       setFormData(prev => ({
         ...prev,
         typeId: newType.id,
@@ -240,12 +187,11 @@ function AddEquipmentForm({ onScanClick, onSubmit, isSubmitting, error, success 
         throw new Error(`Error: ${response.status} ${response.statusText}`);
       }
       
-      const newLocation = await response.json();
-      
-      // Update locations list
-      setLocations(prev => [...prev, newLocation]);
-      
-      // Set as selected location
+      const payload = await response.json();
+      const newLocation = payload.data ?? payload;
+
+      // Refresh the shared cache and select the new location.
+      await mutateLocations();
       setFormData(prev => ({
         ...prev,
         locationId: newLocation.id,

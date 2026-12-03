@@ -70,6 +70,9 @@ router.post("/register", validate(registerValidation), authController.register);
  */
 router.post("/login", validate(loginValidation), authController.login);
 
+// Current user for the supplied Bearer token.
+router.get("/me", authenticate, authController.me);
+
 // Google Auth routes
 router.get("/google", authController.googleLogin);
 router.get("/google/callback", authController.googleAuthCallback);

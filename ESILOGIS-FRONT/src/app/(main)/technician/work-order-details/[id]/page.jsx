@@ -10,11 +10,13 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import WorkOrderDetails from "@/app/components/Details/work-order-details";  
 import Breadcrumb from "@/app/components/bread-crumb-nav/Bread-crumb-nav.jsx";
+import { useCurrentUser } from "@/hooks/useCurrentUser";
 
 export default function WorkOrderDetailsPage() {
   const router = useRouter();
   const params = useParams();
   const { id } = params;
+  const { user: currentUser } = useCurrentUser();
 
   console.log("URL params:", params);
   console.log("Work order ID from URL:", id);
@@ -65,48 +67,23 @@ export default function WorkOrderDetailsPage() {
     return null;
   };
   
-  // Fetch user profile
+  // Current worker comes from the session user; only legacy sessions without
+  // an id trigger a deduped /auth/me lookup inside the hook.
   useEffect(() => {
-    const fetchUserProfile = async () => {
-      try {
-        const token = getToken();
-        if (!token) return;
-        
-        const response = await fetch("http://localhost:3001/api/auth/me", {
-          headers: {
-            "Authorization": `Bearer ${token}`
-          }
-        });
-        
-        if (!response.ok) {
-          if (response.status === 401) {
-            showToast('Session expired. Please login again.', 'error');
-            setTimeout(() => router.push('/login'), 1500);
-            return;
-          }
-          throw new Error("Failed to fetch user profile");
-        }
-        
-        const data = await response.json();
-        if (data && data.success) {
-          const profile = data.data || {};
-          // Get first letter of first and last name for avatar
-          const initials = `${profile.firstName?.charAt(0) || ''}${profile.lastName?.charAt(0) || ''}`;
-          
-          setCurrentWorker({
-            id: profile.id || "",
-            name: `${profile.firstName || ''} ${profile.lastName || ''}`.trim() || profile.email || "Unknown",
-            avatar: initials || "?",
-            role: profile.role || "Technician"
-          });
-        }
-      } catch (error) {
-        console.error("Error fetching user profile:", error);
-      }
-    };
-    
-    fetchUserProfile();
-  }, [router]);
+    if (!currentUser?.id) return;
+
+    const initials = `${currentUser.firstName?.charAt(0) || ''}${currentUser.lastName?.charAt(0) || ''}`;
+
+    setCurrentWorker({
+      id: currentUser.id,
+      name:
+        `${currentUser.firstName || ''} ${currentUser.lastName || ''}`.trim() ||
+        currentUser.email ||
+        "Unknown",
+      avatar: initials || "?",
+      role: currentUser.role?.name || currentUser.role || "Technician",
+    });
+  }, [currentUser]);
   
   // Handle initial route with no ID
   useEffect(() => {

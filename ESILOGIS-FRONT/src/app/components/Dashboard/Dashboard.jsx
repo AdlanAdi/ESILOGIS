@@ -7,7 +7,7 @@ import {
 } from 'recharts'; 
 import { ChevronDownCircle } from 'lucide-react'; 
 import NotificationsTable from '../Tables/NotificationsTable';
-import { api } from '@/lib/api';
+import { api, unwrapList } from '@/lib/api';
 
 // Colors for equipment status
 const COLORS = ['#4caf50', '#ff9800', '#f44336'];
@@ -151,150 +151,77 @@ export default function DashboardContent() {
         'Authorization': `Bearer ${token}`
       };
 
-      // Default data for charts if API calls fail
-      let interventionsData = { data: [] };
-      let techniciansData = { data: [] };
-      let loadStatus = {
+      const loadStatus = {
         interventions: true,
         equipment: true,
         technicians: true
       };
 
-     // Try to fetch interventions with improved role handling
-try {
-  const userData = JSON.parse(sessionStorage.getItem('user') || '{}');
-  const currentUserRole = userData.role;
-  
-  // Log user role for debugging
-  console.log(`Current user role: ${currentUserRole}`);
-  
-  // Default to using demo data (will be replaced if API call succeeds)
-  interventionsData = { 
-    data: [
-      {id: 1, status: 'COMPLETED', createdAt: '2024-05-01', resolvedAt: '2024-05-02'},
-      {id: 2, status: 'IN_PROGRESS', createdAt: '2024-05-02'},
-      {id: 3, status: 'PENDING', createdAt: '2024-05-03'},
-      {id: 4, status: 'COMPLETED', createdAt: '2024-05-04', resolvedAt: '2024-05-05'}
-    ]
-  };
-  
-  // Only proceed with actual API call if we have a role
-  if (currentUserRole) {
-    // Adjust the API URL based on user role
-    let interventionUrl;
-    
-    // Choose the correct endpoint based on role
-    // Note: Role values should match exactly what's expected on the backend
-    if (currentUserRole === 'ADMIN') {
-      // For admin users, we should use the regular endpoint
-      interventionUrl = 'http://localhost:3001/api/intervention?page=1&limit=3&sort=createdAt&dir=desc';
-    } else if (currentUserRole === 'TECHNICIAN') {
-      // For technicians, use the my-assigned endpoint
-      interventionUrl = 'http://localhost:3001/api/intervention/my-assigned?page=1&limit=3&sort=createdAt&dir=desc';
-    } else if (currentUserRole === 'USER') {
-      // For regular users, use the my-reported endpoint
-      interventionUrl = 'http://localhost:3001/api/intervention/my-reported?page=1&limit=3&sort=createdAt&dir=desc';
-    } 
-    
-    console.log(`Fetching interventions from: ${interventionUrl} as role: ${currentUserRole}`);
-    
-    const interventionsResponse = await fetch(interventionUrl, {
-      method: 'GET',
-      headers
-    });
+      // Interventions list endpoint depends on the role.
+      const userData = JSON.parse(sessionStorage.getItem('user') || '{}');
+      const currentUserRole = userData.role;
 
-    if (interventionsResponse.ok) {
-      const responseData = await interventionsResponse.json();
-      console.log('Intervention data received:', responseData);
-      
-      // Handle different response structures
-      interventionsData = responseData;
-    } else {
-      loadStatus.interventions = false;
-      console.error(`Failed to fetch interventions: ${interventionsResponse.status}`);
-      
-      // Try to get more details about the error
-      try {
-        const errorDetails = await interventionsResponse.text();
-        console.error('Error details:', errorDetails);
-      } catch (e) {
-        console.error('Could not parse error details');
-      }
-      
-      // Keep using the demo data defined above for development
-      console.log('Using demo data due to fetch error');
-    }
-  } else {
-    console.warn('No user role found, using demo data');
-  }
-} catch (err) {
-  loadStatus.interventions = false;
-  console.error('Error fetching interventions:', err);
-  
-  // Keep using the demo data defined above
-  console.log('Using demo data due to exception');
-}
+      const interventionUrl =
+        currentUserRole === 'ADMIN'
+          ? 'http://localhost:3001/api/intervention?page=1&limit=3&sort=createdAt&dir=desc'
+          : currentUserRole === 'TECHNICIAN'
+          ? 'http://localhost:3001/api/intervention/my-assigned?page=1&limit=3&sort=createdAt&dir=desc'
+          : currentUserRole === 'USER'
+          ? 'http://localhost:3001/api/intervention/my-reported?page=1&limit=3&sort=createdAt&dir=desc'
+          : null;
 
-      // Equipment counts come from /api/equipment/stats below. The list
-      // endpoint is paginated, so downloading it and counting in the browser
-      // would only ever see the first page.
+      // The four requests are independent, so run them concurrently instead of
+      // awaiting each one in turn. The technicians list is only for admins; for
+      // everyone else the count is 1 (themselves).
+      const [interventionsResult, techniciansResult, interventionStatsResult, equipmentStatsResult] =
+        await Promise.allSettled([
+          interventionUrl
+            ? fetch(interventionUrl, { method: 'GET', headers })
+            : Promise.reject(new Error('No user role found')),
+          currentUserRole === 'ADMIN'
+            ? fetch('http://localhost:3001/api/technicians', { method: 'GET', headers })
+            : Promise.resolve(null),
+          api.get('/api/intervention/stats'),
+          api.get('/api/equipment/stats'),
+        ]);
 
-      // Try to fetch technicians - only if ADMIN role
-      try {
-        const currentUserRole = JSON.parse(sessionStorage.getItem('user') || '{}').role;
-        
-        if (currentUserRole === 'ADMIN') {
-          const techniciansResponse = await fetch('http://localhost:3001/api/technicians', {
-            method: 'GET',
-            headers
-          });
-
-          if (techniciansResponse.ok) {
-            techniciansData = await techniciansResponse.json();
-          } else {
-            loadStatus.technicians = false;
-            console.error(`Failed to fetch technicians: ${techniciansResponse.status}`);
-          }
-        } else {
-          // For non-admin users, just use a count of 1 (representing themselves)
-          techniciansData = { data: [{ id: 'self' }] };
-        }
-      } catch (err) {
-        loadStatus.technicians = false;
-        console.error('Error fetching technicians:', err);
-        
-        // Demo data
-        if (process.env.NODE_ENV === 'development') {
-          techniciansData = { data: [{ id: 1 }, { id: 2 }] };
-        }
-      }
-
-      // Counts and averages come from the stats endpoints. The list endpoints
-      // are paginated, so counting the rows returned for one page would
-      // under-report as soon as the data grows past a page.
-      let interventionStatsData = null;
-      let equipmentStatsData = null;
-
-      try {
-        interventionStatsData = await api.get('/api/intervention/stats');
-      } catch (statsError) {
+      let interventionsData = { data: [] };
+      if (interventionsResult.status === 'fulfilled' && interventionsResult.value.ok) {
+        interventionsData = await interventionsResult.value.json();
+      } else {
         loadStatus.interventions = false;
-        console.error('Error fetching intervention statistics:', statsError);
+        console.error('Failed to fetch interventions:', interventionsResult.reason);
       }
 
-      try {
-        equipmentStatsData = await api.get('/api/equipment/stats');
-      } catch (statsError) {
+      let techniciansData = { data: [{ id: 'self' }] };
+      if (currentUserRole === 'ADMIN') {
+        if (techniciansResult.status === 'fulfilled' && techniciansResult.value?.ok) {
+          techniciansData = await techniciansResult.value.json();
+        } else {
+          loadStatus.technicians = false;
+          console.error('Failed to fetch technicians:', techniciansResult.reason);
+        }
+      }
+
+      const interventionStatsData =
+        interventionStatsResult.status === 'fulfilled' ? interventionStatsResult.value : null;
+      if (!interventionStatsData) {
+        loadStatus.interventions = false;
+        console.error('Failed to fetch intervention statistics:', interventionStatsResult.reason);
+      }
+
+      const equipmentStatsData =
+        equipmentStatsResult.status === 'fulfilled' ? equipmentStatsResult.value : null;
+      if (!equipmentStatsData) {
         loadStatus.equipment = false;
-        console.error('Error fetching equipment statistics:', statsError);
+        console.error('Failed to fetch equipment statistics:', equipmentStatsResult.reason);
       }
 
       setDataLoadStatus(loadStatus);
 
       // Extract data or use defaults
-      const interventions = Array.isArray(interventionsData) ? interventionsData : 
-                           (interventionsData.data || []);
-                           
+      const interventions = unwrapList(interventionsData);
+
       const technicianCount = techniciansData.data?.length || 0;
       
       // Calculate intervention statistics (even with empty data)

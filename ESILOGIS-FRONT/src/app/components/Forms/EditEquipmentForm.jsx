@@ -4,6 +4,7 @@ import { useState, useRef, useEffect } from "react";
 import { ChevronDown, Loader, AlertCircle, CheckCircle } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
+import { useStaticList } from "@/hooks/useStaticList";
  
 
 //Cancel
@@ -25,6 +26,30 @@ export default function EditEquipmentForm({ onAddFile }) {
   });
   const [error, setError] = useState(null);
   const [success, setSuccess] = useState(false);
+  const {
+    items: typesData,
+    isLoading: typesLoading,
+    mutate: mutateTypes,
+  } = useStaticList('/api/equipment-type');
+  const {
+    items: locationsData,
+    isLoading: locationsLoading,
+    error: locationsError,
+    mutate: mutateLocations,
+  } = useStaticList('/api/location');
+
+  useEffect(() => {
+    setEquipmentTypes(typesData);
+    setLoading(prev => ({ ...prev, types: typesLoading }));
+  }, [typesData, typesLoading]);
+
+  useEffect(() => {
+    setLocations(locationsData);
+    setLoading(prev => ({ ...prev, locations: locationsLoading }));
+    if (locationsError) {
+      setError(locationsError.message || 'Failed to load locations data');
+    }
+  }, [locationsData, locationsLoading, locationsError]);
   
   // Form data state
   const [formData, setFormData] = useState({
@@ -166,64 +191,6 @@ export default function EditEquipmentForm({ onAddFile }) {
     fetchEquipmentData();
   }, [equipmentId]);
 
-  // Fetch equipment types
-  useEffect(() => {
-    const fetchEquipmentTypes = async () => {
-      try {
-        const response = await fetch('http://localhost:3001/api/equipment-type', {
-          method: 'GET',
-          headers: {
-            'Content-Type': 'application/json',
-            'Authorization': `Bearer ${sessionStorage.getItem('token')}`
-          }
-        });
-        
-        if (!response.ok) {
-          throw new Error(`Error: ${response.status} ${response.statusText}`);
-        }
-        
-        const data = await response.json();
-        console.log('Fetched equipment types:', data);
-        setEquipmentTypes(Array.isArray(data) ? data : []);
-      } catch (error) {
-        console.error("Error fetching equipment types:", error);
-      } finally {
-        setLoading(prev => ({ ...prev, types: false }));
-      }
-    };
-
-    fetchEquipmentTypes();
-  }, []);
-
-  // Fetch locations
-  useEffect(() => {
-    const fetchLocations = async () => {
-      try {
-        const response = await fetch('http://localhost:3001/api/location', {
-          method: 'GET',
-          headers: {
-            'Content-Type': 'application/json',
-            'Authorization': `Bearer ${sessionStorage.getItem('token')}`
-          }
-        });
-        
-        if (!response.ok) {
-          throw new Error(`Error: ${response.status} ${response.statusText}`);
-        }
-        
-        const data = await response.json();
-        setLocations(Array.isArray(data.data) ? data.data : []);
-      } catch (error) {
-        console.error("Error fetching locations:", error);
-        setError(error.message || 'Failed to load locations data');
-      } finally {
-        setLoading(prev => ({ ...prev, locations: false }));
-      }
-    };
-
-    fetchLocations();
-  }, []);
-
   const handleInputChange = (e) => {
     const { name, value } = e.target;
     setFormData(prev => ({ ...prev, [name]: value }));
@@ -322,10 +289,12 @@ export default function EditEquipmentForm({ onAddFile }) {
         throw new Error(`Error: ${response.status} ${response.statusText}`);
       }
       
-      const newType = await response.json();
+      const payload = await response.json();
+      const newType = payload.data ?? payload;
       
       // Update equipment types list
       setEquipmentTypes(prev => [...prev, newType]);
+      mutateTypes();
       
       // Set as selected type
       setFormData(prev => ({
@@ -359,10 +328,12 @@ export default function EditEquipmentForm({ onAddFile }) {
         throw new Error(`Error: ${response.status} ${response.statusText}`);
       }
       
-      const newLocation = await response.json();
+      const payload = await response.json();
+      const newLocation = payload.data ?? payload;
       
       // Update locations list
       setLocations(prev => [...prev, newLocation]);
+      mutateLocations();
       
       // Set as selected location
       setFormData(prev => ({

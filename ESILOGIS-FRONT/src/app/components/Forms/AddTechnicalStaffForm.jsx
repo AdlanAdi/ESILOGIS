@@ -5,6 +5,7 @@ import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { ChevronDown, Loader, CheckCircle, AlertCircle } from "lucide-react";
 import Link from "next/link";
+import { useStaticList } from "@/hooks/useStaticList";
 
 function AddTechnicalStaffForm() {
   const [showDepartmentDropdown, setShowDepartmentDropdown] = useState(false);
@@ -25,6 +26,21 @@ function AddTechnicalStaffForm() {
   });
   const [success, setSuccess] = useState(false);
   const [toast, setToast] = useState({ show: false, message: '', type: '' });
+  const {
+    items: departmentsData,
+    isLoading: departmentsLoading,
+    error: departmentsError,
+    mutate: mutateDepartments,
+  } = useStaticList('/api/departments');
+
+  useEffect(() => {
+    setDepartments(departmentsData);
+    setLoading(prev => ({ ...prev, departments: departmentsLoading }));
+    setError(prev => ({
+      ...prev,
+      departments: departmentsError?.message ?? null
+    }));
+  }, [departmentsData, departmentsLoading, departmentsError]);
 
   const [formData, setFormData] = useState({
     lastName: "",
@@ -35,50 +51,6 @@ function AddTechnicalStaffForm() {
     email: "",
     password: "",
   });
-
-  // Fetch departments from backend when component mounts
-  useEffect(() => {
-    fetchDepartments();
-  }, []);
-
-  const fetchDepartments = async () => {
-    try {
-      setLoading(prev => ({ ...prev, departments: true }));
-      setError(prev => ({ ...prev, departments: null }));
-
-      const token = sessionStorage.getItem('token');
-      if (!token) {
-        throw new Error('Authentication required');
-      }
-
-      const response = await fetch('http://localhost:3001/api/departments', {
-        method: 'GET',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`
-        }
-      });
-
-      if (!response.ok) {
-        throw new Error(`Failed to fetch departments: ${response.status}`);
-      }
-
-      const data = await response.json();
-      
-      // Handle different response formats (direct array or nested in data property)
-      const departmentsData = data.success && Array.isArray(data.data) 
-        ? data.data 
-        : Array.isArray(data) ? data : [];
-      
-      setDepartments(departmentsData);
-    } catch (err) {
-      console.error("Error fetching departments:", err);
-      setError(prev => ({ ...prev, departments: err.message }));
-      showToast(`Failed to load departments: ${err.message}`, 'error');
-    } finally {
-      setLoading(prev => ({ ...prev, departments: false }));
-    }
-  };
 
   // Click outside handler for dropdowns
   useEffect(() => {
@@ -135,7 +107,7 @@ function AddTechnicalStaffForm() {
       const newDept = data.success && data.data ? data.data : data;
       
       // Add to departments list and select it
-      setDepartments([...departments, newDept]);
+      setDepartments(prev => [...prev, newDept]);
       setFormData({
         ...formData, 
         departmentId: newDept.id, 
@@ -144,6 +116,7 @@ function AddTechnicalStaffForm() {
       
       showToast(`Department "${newDept.name}" added successfully`, 'success');
       setShowAddDepartment(false);
+      mutateDepartments();
     } catch (err) {
       console.error("Error creating department:", err);
       showToast(`Failed to add department: ${err.message}`, 'error');

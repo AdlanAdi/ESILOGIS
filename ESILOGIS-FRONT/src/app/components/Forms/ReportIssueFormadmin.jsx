@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Search, X, Camera, RefreshCw, AlertTriangle, Loader, AlertCircle, CheckCircle, ChevronDown, Info } from "lucide-react";
 import ConfirmReportPopup from "../popups/ConfirmReportPopup";
 import { useRouter } from "next/navigation";
+import { useStaticList } from "@/hooks/useStaticList";
 
 export default function ReportIssueFormTechnician({ 
   onScanClick, 
@@ -30,6 +31,13 @@ export default function ReportIssueFormTechnician({
   const [fileList, setFileList] = useState([...attachedFiles]);
   const [showConfirmPopup, setShowConfirmPopup] = useState(false);
   const [scanDebugInfo, setScanDebugInfo] = useState(null);
+  const { items: locationsData, isLoading: locationsLoading } =
+    useStaticList("/api/location");
+
+  useEffect(() => {
+    setLocations(locationsData);
+    setIsLoading(locationsLoading);
+  }, [locationsData, locationsLoading]);
   const [selectedLocationName, setSelectedLocationName] = useState("");
   const [showLocationDropdown, setShowLocationDropdown] = useState(false);
   const [toast, setToast] = useState({ show: false, message: '', type: '' });
@@ -179,52 +187,6 @@ export default function ReportIssueFormTechnician({
     
   // Only add stable dependencies - don't include toast or setBarcodeNotFound
   }, [scannedBarcode, equipmentList, locationId]);
-
-  // Fetch locations - FIXED
-  useEffect(() => {
-    async function fetchLocations() {
-      if (isLoading === false) return; // Prevent duplicate fetches
-      
-      try {
-        const response = await fetch("http://localhost:3001/api/location", {
-          method: "GET",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${sessionStorage.getItem("token")}`,
-          },
-        });
-
-        if (!response.ok) {
-          throw new Error(`HTTP error! status: ${response.status}`);
-        }
-
-        const data = await response.json();
-        const locationsArray = Array.isArray(data)
-          ? data
-          : Array.isArray(data.data)
-          ? data.data
-          : [];
-        setLocations(locationsArray);
-      } catch (err) {
-        setError("Failed to load locations");
-        
-        // For development, provide mock data
-        if (process.env.NODE_ENV === 'development') {
-          setLocations([
-            { id: 1, name: 'Building A' },
-            { id: 2, name: 'Building B' },
-            { id: 3, name: 'Cafeteria' },
-            { id: 4, name: 'Library' },
-            { id: 5, name: 'Classroom 101' },
-          ]);
-        }
-      } finally {
-        setIsLoading(false);
-      }
-    }
-
-    fetchLocations();
-  }, []); // No dependencies needed here
 
   // Fetch equipment by location - CORRECTED ENDPOINT
   useEffect(() => {
