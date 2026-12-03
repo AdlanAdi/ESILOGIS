@@ -1,90 +1,202 @@
-const express = require('express');
-const multer = require('multer');
+const express = require("express");
+const multer = require("multer");
+const cloudinary = require("../../config/cloudinary");
+const prisma = require("../../lib/prisma");
+const fs = require("fs");
+const path = require("path");
+const crypto = require("crypto");
+const axios = require("axios");
+const {
+    authenticate,
+} = require("../../middleware/auth.middleware");
+const { uploadLimiter } = require("../../middleware/rate-limit.middleware");
+const { Role } = require("@prisma/client");
+const logger = require("../../utils/logger");
+
 const filesRouter = express.Router();
-const cloudinary = require('../../config/cloudinary');
-const prisma = require('../../lib/prisma');
-const fs = require('fs');
-const path = require('path');
-const { authenticate, restrictTo } = require('../../middleware/auth.middleware');
-const { Role } = require('@prisma/client');
-const logger = require('../../utils/logger');
 
 // Create uploads directory if it doesn't exist
-const uploadDir = path.join(process.cwd(), 'uploads');
+const uploadDir = path.join(process.cwd(), "uploads");
 if (!fs.existsSync(uploadDir)) {
     fs.mkdirSync(uploadDir, { recursive: true });
 }
 
 // File size limit - 10MB
 const FILE_SIZE_LIMIT = 10 * 1024 * 1024;
+const MAX_DOWNLOAD_SIZE = 25 * 1024 * 1024;
 
-// Validate file type
-const fileFilter = (req, file, cb) => {
-    const allowedMimeTypes = [
-        'image/jpeg', 'image/png', 'image/gif', 'image/webp',
-        'application/pdf', 'application/msword',
-        'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-        'application/vnd.ms-excel',
-        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
-    ];
-    
-    if (allowedMimeTypes.includes(file.mimetype)) {
-        cb(null, true);
-    } else {
-        cb(new Error('Invalid file type. Only images, PDFs and Office documents are allowed.'), false);
+const ALLOWED_MIME_TYPES = new Set([
+    "image/jpeg",
+    "image/png",
+    "image/gif",
+    "image/webp",
+    "application/pdf",
+    "application/msword",
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    "application/vnd.ms-excel",
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+]);
+
+const ALLOWED_EXTENSIONS = new Set([
+    ".jpg",
+    ".jpeg",
+    ".png",
+    ".gif",
+    ".webp",
+    ".pdf",
+    ".doc",
+    ".docx",
+    ".xls",
+    ".xlsx",
+]);
+
+// Validate both the declared MIME type and the file extension. The MIME type
+// is client supplied, so the extension check narrows what can be stored.
+function fileFilter(req, file, cb) {
+    const extension = path.extname(path.basename(file.originalname)).toLowerCase();
+
+    if (
+        !ALLOWED_MIME_TYPES.has(file.mimetype) ||
+        !ALLOWED_EXTENSIONS.has(extension)
+    ) {
+        return cb(
+            new Error(
+                "Invalid file type. Only images, PDFs and Office documents are allowed."
+            )
+        );
     }
-};
+
+    cb(null, true);
+}
 
 const storage = multer.diskStorage({
-    destination: function (req, file, cb) {
-        cb(null, 'uploads/');
+    destination(req, file, cb) {
+        cb(null, uploadDir);
     },
-    filename: function (req, file, cb) {
-        const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1E9);
-        cb(null, uniqueSuffix + path.extname(file.originalname));
-    }
+    filename(req, file, cb) {
+        const extension = path.extname(path.basename(file.originalname)).toLowerCase();
+        cb(null, `${Date.now()}-${crypto.randomUUID()}${extension}`);
+    },
 });
 
-// Modified to accept any field name
 const upload = multer({
     storage,
-    limits: { fileSize: FILE_SIZE_LIMIT },
-    fileFilter
-}).any();
+    limits: {
+        fileSize: FILE_SIZE_LIMIT,
+        files: 1,
+        fields: 10,
+        parts: 12,
+    },
+    fileFilter,
+}).single("file");
+
+// Remove any temporary file multer wrote for this request.
+function cleanupUploadedFiles(req) {
+    const files = req.file ? [req.file] : [];
+
+    files.forEach((file) => {
+        if (file?.path && fs.existsSync(file.path)) {
+            try {
+                fs.unlinkSync(file.path);
+            } catch (error) {
+                logger.warn(`Failed to remove temporary upload: ${error.message}`);
+            }
+        }
+    });
+}
+
+function isCloudinaryUrl(fileUrl) {
+    try {
+        const url = new URL(fileUrl);
+        return (
+            (url.protocol === "https:" || url.protocol === "http:") &&
+            url.hostname.endsWith("cloudinary.com")
+        );
+    } catch {
+        return false;
+    }
+}
+
+// Cloudinary URLs look like /<type>/upload/v123/folder/name.ext. Raw assets
+// keep their extension in the public id; image/video assets drop it.
+function parseCloudinaryAsset(fileUrl) {
+    try {
+        const { pathname } = new URL(fileUrl);
+        const segments = pathname.split("/").filter(Boolean);
+        const uploadIndex = segments.indexOf("upload");
+
+        if (uploadIndex < 1) return null;
+
+        const resourceType = segments[uploadIndex - 1];
+        let idSegments = segments.slice(uploadIndex + 1);
+
+        if (/^v\d+$/.test(idSegments[0] || "")) {
+            idSegments = idSegments.slice(1);
+        }
+
+        const publicIdWithExtension = idSegments.join("/");
+        const publicId =
+            resourceType === "raw"
+                ? publicIdWithExtension
+                : publicIdWithExtension.replace(/\.[^/.]+$/, "");
+
+        return { resourceType, publicId };
+    } catch {
+        return null;
+    }
+}
+
+// Build a header value that is safe for non-ASCII names and cannot inject
+// extra headers through quotes or newlines.
+function contentDisposition(originalName) {
+    const name = path.basename(originalName || "download");
+    const fallback = name
+        .replace(/[^\x20-\x7e]/g, "_")
+        .replace(/["\\\r\n]/g, "_");
+    return `attachment; filename="${fallback}"; filename*=UTF-8''${encodeURIComponent(
+        name
+    )}`;
+}
+
+function parseId(value) {
+    const id = Number.parseInt(value, 10);
+    return Number.isInteger(id) && id > 0 ? id : null;
+}
 
 // File upload endpoint
-filesRouter.post('/', authenticate, (req, res) => {
-    upload(req, res, async function(err) {
-        if (err) {
-            logger.error(`Upload error: ${err.message}`);
-            return res.status(400).json({
-                success: false,
-                message: `Upload error: ${err.message}`
-            });
-        }
-        
+filesRouter.post("/", uploadLimiter, authenticate, (req, res) => {
+    upload(req, res, async function (err) {
         try {
-            // Check if files were uploaded
-            if (!req.files || req.files.length === 0) {
-                return res.status(400).json({
+            if (err) {
+                const status = err.code === "LIMIT_FILE_SIZE" ? 413 : 400;
+                const message =
+                    err.code === "LIMIT_FILE_SIZE"
+                        ? "File is too large. Maximum size is 10 MB."
+                        : err.message;
+
+                logger.warn(`Upload rejected: ${message}`);
+                return res.status(status).json({
                     success: false,
-                    message: 'No file uploaded'
+                    message,
                 });
             }
 
-            const file = req.files[0];
-            
-            // Upload to Cloudinary
+            if (!req.file) {
+                return res.status(400).json({
+                    success: false,
+                    message: "No file uploaded",
+                });
+            }
+
+            const file = req.file;
             const result = await cloudinary.uploader.upload(file.path, {
-                resource_type: 'auto',
-                folder: 'esilogis'
+                resource_type: "auto",
+                folder: "esilogis",
             });
 
-            // Get file info from request
             const { interventionId, equipmentId } = req.body;
             const userId = req.user.id;
 
-            // Save file reference to database matching the schema
             const document = await prisma.document.create({
                 data: {
                     filename: file.originalname,
@@ -93,278 +205,295 @@ filesRouter.post('/', authenticate, (req, res) => {
                     mimetype: file.mimetype,
                     size: file.size,
                     uploadedById: userId,
-                    ...(interventionId && { interventionId: parseInt(interventionId) }),
-                    ...(equipmentId && { equipmentId: parseInt(equipmentId) }),
-                }
+                    ...(interventionId && {
+                        interventionId: parseInt(interventionId, 10),
+                    }),
+                    ...(equipmentId && {
+                        equipmentId: parseInt(equipmentId, 10),
+                    }),
+                },
             });
 
-            // Delete local file after upload
-            fs.unlinkSync(file.path);
-
             logger.info(`File uploaded: ${document.id}`);
-            res.status(201).json({
+            return res.status(201).json({
                 success: true,
-                message: 'File uploaded successfully',
-                data: document
+                message: "File uploaded successfully",
+                data: document,
             });
         } catch (error) {
             logger.error(`Error uploading file: ${error.message}`);
-            
-            // Clean up local files
-            if (req.files) {
-                req.files.forEach(file => {
-                    if (file.path && fs.existsSync(file.path)) {
-                        fs.unlinkSync(file.path);
-                    }
-                });
-            }
-            
-            res.status(500).json({
+            return res.status(500).json({
                 success: false,
-                message: 'Failed to upload file',
-                error: error.message
+                message: "Failed to upload file",
             });
+        } finally {
+            // The DB stores the Cloudinary URL, not the temporary disk file.
+            cleanupUploadedFiles(req);
         }
     });
 });
 
 // Get documents by intervention ID
-filesRouter.get('/intervention/:id', authenticate, async (req, res) => {
+filesRouter.get("/intervention/:id", authenticate, async (req, res) => {
     try {
-        const interventionId = parseInt(req.params.id);
-        
+        const interventionId = parseId(req.params.id);
+        if (!interventionId) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid intervention id",
+            });
+        }
+
         const documents = await prisma.document.findMany({
-            where: {
-                interventionId: interventionId
-            },
+            where: { interventionId },
             include: {
                 uploadedBy: {
                     select: {
                         email: true,
                         firstName: true,
-                        lastName: true
-                    }
-                }
+                        lastName: true,
+                    },
+                },
             },
-            orderBy: {
-                uploadedAt: 'desc'
-            }
+            orderBy: { uploadedAt: "desc" },
         });
-        
+
         res.status(200).json({
             success: true,
-            data: documents
+            data: documents,
         });
     } catch (error) {
         logger.error(`Error retrieving documents: ${error.message}`);
         res.status(500).json({
             success: false,
-            message: 'Failed to retrieve documents',
-            error: error.message
+            message: "Failed to retrieve documents",
         });
     }
 });
 
 // Get documents by equipment ID
-filesRouter.get('/equipment/:id', authenticate, async (req, res) => {
+filesRouter.get("/equipment/:id", authenticate, async (req, res) => {
     try {
-        const equipmentId = parseInt(req.params.id);
-        
+        const equipmentId = parseId(req.params.id);
+        if (!equipmentId) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid equipment id",
+            });
+        }
+
         const documents = await prisma.document.findMany({
-            where: {
-                equipmentId: equipmentId
-            },
+            where: { equipmentId },
             include: {
                 uploadedBy: {
                     select: {
                         email: true,
                         firstName: true,
-                        lastName: true
-                    }
-                }
+                        lastName: true,
+                    },
+                },
             },
-            orderBy: {
-                uploadedAt: 'desc'
-            }
+            orderBy: { uploadedAt: "desc" },
         });
-        
+
         res.status(200).json({
             success: true,
-            data: documents
+            data: documents,
         });
     } catch (error) {
         logger.error(`Error retrieving documents: ${error.message}`);
         res.status(500).json({
             success: false,
-            message: 'Failed to retrieve documents',
-            error: error.message
+            message: "Failed to retrieve documents",
         });
     }
 });
 
 // Get text documents only (PDFs, Word docs, etc.)
-filesRouter.get('/documents', authenticate, async (req, res) => {
+filesRouter.get("/documents", authenticate, async (req, res) => {
     try {
-        // const { interventionId, equipmentId } = req.query;
-        
-        // if (!interventionId && !equipmentId) {
-        //     return res.status(400).json({
-        //         success: false,
-        //         message: 'Either interventionId or equipmentId is required'
-        //     });
-        // }
-        
         const documentMimeTypes = [
-            'application/pdf', 
-            'application/msword',
-            'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-            'application/vnd.ms-excel',
-            'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-            'text/plain',
-            'text/csv'
+            "application/pdf",
+            "application/msword",
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            "application/vnd.ms-excel",
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            "text/plain",
+            "text/csv",
         ];
-        
-        const where = {
-            mimetype: {
-                in: documentMimeTypes
-            }
-        };
-        
-        // if (interventionId) {
-        //     where.interventionId = parseInt(interventionId);
-        // } else if (equipmentId) {
-        //     where.equipmentId = parseInt(equipmentId);
-        // }
-        
+
         const documents = await prisma.document.findMany({
-            where,
+            where: {
+                mimetype: { in: documentMimeTypes },
+            },
             include: {
                 uploadedBy: {
                     select: {
                         email: true,
                         firstName: true,
-                        lastName: true
-                    }
-                }
+                        lastName: true,
+                    },
+                },
             },
-            orderBy: {
-                uploadedAt: 'desc'
-            }
+            orderBy: { uploadedAt: "desc" },
         });
-        
+
         res.status(200).json({
             success: true,
-            data: documents
+            data: documents,
         });
     } catch (error) {
         logger.error(`Error retrieving document files: ${error.message}`);
         res.status(500).json({
             success: false,
-            message: 'Failed to retrieve document files',
-            error: error.message
+            message: "Failed to retrieve document files",
         });
     }
 });
 
-// Delete document
-filesRouter.delete('/:id', authenticate, async (req, res) => {
+// Delete document. Admins may delete any document; other users only their own.
+filesRouter.delete("/:id", authenticate, async (req, res) => {
     try {
-        const documentId = parseInt(req.params.id);
-        
+        const documentId = parseId(req.params.id);
+        if (!documentId) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid document id",
+            });
+        }
+
         const document = await prisma.document.findUnique({
-            where: { id: documentId }
+            where: { id: documentId },
         });
-        
+
         if (!document) {
             return res.status(404).json({
                 success: false,
-                message: 'Document not found'
+                message: "Document not found",
             });
         }
-        
-        // Extract public ID from the Cloudinary URL if needed
-        if (document.path.includes('cloudinary.com')) {
-            const urlParts = document.path.split('/');
-            const publicId = urlParts[urlParts.length - 1].split('.')[0];
-            
-            // Delete from Cloudinary
-            await cloudinary.uploader.destroy(publicId);
+
+        const isOwner = document.uploadedById === req.user.id;
+        if (req.user.role !== Role.ADMIN && !isOwner) {
+            logger.warn(
+                `User ${req.user.email} tried to delete document ${document.id}`
+            );
+            return res.status(403).json({
+                success: false,
+                message: "You do not have permission to delete this document",
+            });
         }
-        
-        // Delete from database
+
+        let cloudinaryDeleted = false;
+        if (isCloudinaryUrl(document.path)) {
+            const asset = parseCloudinaryAsset(document.path);
+            if (asset) {
+                try {
+                    const result = await cloudinary.uploader.destroy(asset.publicId, {
+                        resource_type: asset.resourceType,
+                    });
+                    cloudinaryDeleted =
+                        result.result === "ok" || result.result === "not found";
+                } catch (error) {
+                    // Keep the DB delete usable if storage is unreachable; the
+                    // orphaned asset can be cleaned up separately.
+                    logger.warn(
+                        `Failed to delete Cloudinary asset ${asset.publicId}: ${error.message}`
+                    );
+                }
+            }
+        }
+
         await prisma.document.delete({
-            where: { id: documentId }
+            where: { id: documentId },
         });
-        
+
         res.status(200).json({
             success: true,
-            message: 'Document deleted successfully'
+            message: "Document deleted successfully",
+            cloudinaryDeleted,
         });
     } catch (error) {
         logger.error(`Error deleting document: ${error.message}`);
         res.status(500).json({
             success: false,
-            message: 'Failed to delete document',
-            error: error.message
+            message: "Failed to delete document",
         });
     }
 });
 
-// Download a document
-// Download a document (proxy method)
-filesRouter.get('/:id/download', authenticate, async (req, res) => {
+// Download a document by streaming it through the API.
+filesRouter.get("/:id/download", authenticate, async (req, res) => {
     try {
-        const documentId = parseInt(req.params.id);
-        
+        const documentId = parseId(req.params.id);
+        if (!documentId) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid document id",
+            });
+        }
+
         const document = await prisma.document.findUnique({
-            where: { id: documentId }
+            where: { id: documentId },
         });
-        
+
         if (!document) {
             return res.status(404).json({
                 success: false,
-                message: 'Document not found'
+                message: "Document not found",
             });
         }
-        
-        // Get the file from Cloudinary
-        const fileUrl = document.path;
-        
+
+        if (!isCloudinaryUrl(document.path)) {
+            return res.status(400).json({
+                success: false,
+                message: "Unsupported document location",
+            });
+        }
+
         logger.info(`Starting download of file: ${document.id}`);
-        
-        // Use axios or node-fetch to get the file
-        const axios = require('axios');
-        
-        // Stream approach - fetch the file and pipe it to response
+
         const response = await axios({
-            method: 'GET',
-            url: fileUrl,
-            responseType: 'stream'
+            method: "GET",
+            url: document.path,
+            responseType: "stream",
+            timeout: 30000,
+            maxContentLength: MAX_DOWNLOAD_SIZE,
+            maxBodyLength: MAX_DOWNLOAD_SIZE,
         });
-        
-        // Set headers for download
-        res.setHeader('Content-Disposition', `attachment; filename="${document.originalName}"`);
-        res.setHeader('Content-Type', document.mimetype);
-        
-        // Pipe the file directly to response
+
+        res.setHeader(
+            "Content-Disposition",
+            contentDisposition(document.originalName)
+        );
+        res.setHeader("Content-Type", document.mimetype);
+
         response.data.pipe(res);
-        
-        // Log completion when the stream finishes
-        response.data.on('end', () => {
+
+        response.data.on("end", () => {
             logger.info(`File downloaded successfully: ${document.id}`);
         });
-        
-        response.data.on('error', (err) => {
-            logger.error(`Error streaming file: ${err.message}`);
+
+        response.data.on("error", (error) => {
+            logger.error(`Error streaming file: ${error.message}`);
+            if (!res.headersSent) {
+                res.status(502).json({
+                    success: false,
+                    message: "Failed to download document",
+                });
+            } else {
+                res.destroy();
+            }
         });
-        
     } catch (error) {
         logger.error(`Error downloading document: ${error.message}`);
-        res.status(500).json({
-            success: false,
-            message: 'Failed to download document',
-            error: error.message
-        });
+        if (!res.headersSent) {
+            res.status(502).json({
+                success: false,
+                message: "Failed to download document",
+            });
+        }
     }
 });
+
 module.exports = filesRouter;

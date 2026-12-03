@@ -10,6 +10,10 @@ const {
 } = require("../../middleware/auth.middleware");
 const { validate } = require("../../middleware/validation.middleware");
 const {
+    loginLimiter,
+    authLimiter,
+} = require("../../middleware/rate-limit.middleware");
+const {
     registerValidation,
     loginValidation,
     forgotPasswordValidation,
@@ -42,7 +46,12 @@ const {
  *       201:
  *         description: User registered successfully
  */
-router.post("/register", validate(registerValidation), authController.register);
+router.post(
+    "/register",
+    authLimiter,
+    validate(registerValidation),
+    authController.register
+);
 
 /**
  * @swagger
@@ -68,7 +77,12 @@ router.post("/register", validate(registerValidation), authController.register);
  *       200:
  *         description: User logged in successfully
  */
-router.post("/login", validate(loginValidation), authController.login);
+router.post(
+    "/login",
+    loginLimiter,
+    validate(loginValidation),
+    authController.login
+);
 
 // Current user for the supplied Bearer token.
 router.get("/me", authenticate, authController.me);
@@ -77,29 +91,34 @@ router.get("/me", authenticate, authController.me);
 router.get("/google", authController.googleLogin);
 router.get("/google/callback", authController.googleAuthCallback);
 
-// Test route for Google auth - add this to authRoutes.js
-router.get("/google/mock", async (req, res) => {
-    try {
-        // Create a mock Google profile
-        const mockProfile = {
-            id: "123456789",
-            displayName: "Test User",
-            emails: [{ value: "testuser2@gmail.com" }],
-        };
+// Test route for Google auth. Development only: it issues a real JWT without
+// verifying any credentials.
+if (process.env.NODE_ENV !== "production") {
+    router.get("/google/mock", async (req, res) => {
+        try {
+            // Create a mock Google profile
+            const mockProfile = {
+                id: "123456789",
+                displayName: "Test User",
+                emails: [{ value: "testuser2@gmail.com" }],
+            };
 
-        // Process through your service
-        const user = await authService.findOrCreateGoogleUser(mockProfile);
+            // Process through your service
+            const user = await authService.findOrCreateGoogleUser(mockProfile);
 
-        // Generate token just like the real flow
-        const token = generateToken(user);
+            // Generate token just like the real flow
+            const token = generateToken(user);
 
-        // Redirect to success page
-        res.redirect(`/auth/success?token=${token}`);
-    } catch (error) {
-        console.error("Mock auth error:", error);
-        res.status(500).json({ error: error.message });
-    }
-});
+            // Redirect to success page
+            res.redirect(`/auth/success?token=${token}`);
+        } catch (error) {
+            console.error("Mock auth error:", error);
+            res.status(500).json({
+                error: "Mock authentication failed",
+            });
+        }
+    });
+}
 
 // Logout route
 router.post("/logout", authController.logout);
@@ -135,6 +154,7 @@ router.get("/success", authController.authSuccess);
  */
 router.post(
     "/forgot-password",
+    authLimiter,
     forgotPasswordValidation,
     authController.forgotPassword
 );
@@ -170,6 +190,7 @@ router.post(
  */
 router.post(
     "/reset-password",
+    authLimiter,
     resetPasswordValidation,
     authController.resetPassword
 );
