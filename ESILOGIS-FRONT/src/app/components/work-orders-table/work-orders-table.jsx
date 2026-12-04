@@ -587,7 +587,7 @@ export default function WorkOrdersTable({
       />
       <div className="flex-1 overflow-y-auto w-full">
         {/* Desktop View */}
-        <div className="hidden sm:block w-full">
+        <div className="hidden xl:block w-full">
           <TableHeader 
             selectAll={selectAll}
             toggleSelectAll={toggleSelectAll}
@@ -628,7 +628,7 @@ export default function WorkOrdersTable({
           )}
         </div>
         {/* Mobile View */}
-        <div className="sm:hidden w-full mt-4">
+        <div className="xl:hidden w-full mt-4">
           {loading ? (
             <div className="text-center p-4">Loading...</div>
           ) : filteredWorkOrders.length === 0 ? (

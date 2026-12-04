@@ -97,8 +97,8 @@ const FilterBar = ({
 
   return (
     <div className="relative">
-      {/* Mobile view for small screens */}
-      <div className="sm:hidden w-full">
+      {/* Mobile view for narrow screens */}
+      <div className="xl:hidden w-full">
         <div className="flex items-center justify-between p-2 bg-gray-100 border-b border-gray-200 shadow-sm">
           {/* Search input with magnifying glass icon */}
           <div className="relative flex-grow mr-2">
@@ -220,8 +220,8 @@ const FilterBar = ({
         </div>
       </div>
       
-      {/* Desktop view - hidden on small screens */}
-      <div className="hidden sm:block">
+      {/* Desktop view - hidden until the wider layout fits */}
+      <div className="hidden xl:block">
         <div className="flex flex-wrap items-center px-4 py-4 bg-gray-100 border-b border-gray-300 sticky top-0 z-10">
           {/* Search Input */}
           <div className="relative w-[285px] mb-0">

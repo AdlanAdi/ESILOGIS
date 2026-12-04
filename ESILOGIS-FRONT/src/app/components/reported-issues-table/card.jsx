@@ -204,9 +204,9 @@ const Card = ({
     
     return (
       <div className={cardStyle}>
-        {/* Desktop layout - hidden on mobile */}
+        {/* Desktop layout - hidden until there is room */}
         <div 
-          className={`hidden sm:flex items-center py-4 px-4 cursor-pointer hover:bg-gray-50 ${isFirstCard ? "rounded-t-[40px]" : ""}`}
+          className={`hidden xl:flex items-center py-4 px-4 cursor-pointer hover:bg-gray-50 ${isFirstCard ? "rounded-t-[40px]" : ""}`}
           onClick={toggleExpand}
         > 
           {/* Checkbox */}
@@ -343,8 +343,8 @@ const Card = ({
           </div>
         </div>
         
-        {/* Mobile layout - shown only on small screens */}
-        <div className="sm:hidden p-4 bg-white">
+        {/* Mobile layout - shown until there is room for the wide row */}
+        <div className="xl:hidden p-4 bg-white">
           {/* First row: checkbox, date, location */}
           <div className="flex items-center justify-between mb-2">
             <div className="flex items-center">
@@ -445,7 +445,7 @@ const Card = ({
         
         {/* Action buttons container for desktop - animated with Framer Motion */}
         <motion.div 
-          className="hidden sm:block"
+          className="hidden xl:block"
           initial={{ height: 0, opacity: 0, overflow: 'hidden' }}
           animate={controls}
         >

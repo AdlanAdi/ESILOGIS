@@ -59,7 +59,7 @@ const FilterBar = ({
   return (
     <>
       {/* Desktop Filter Bar */}
-      <div className="hidden sm:flex px-4 flex-row items-center justify-between gap-4 h-[74px] w-full border-t border-b border-gray-300 bg-gray-100">
+      <div className="hidden xl:flex px-4 flex-row items-center justify-between gap-4 h-[74px] w-full border-t border-b border-gray-300 bg-gray-100">
         <div className="flex flex-row w-auto gap-4">
           {/* Search Bar */}
           <div className="relative w-64">
@@ -117,7 +117,7 @@ const FilterBar = ({
       </div>
 
       {/* Mobile Filter Bar */}
-      <div className="sm:hidden flex flex-col gap-2 px-2 py-2 bg-white border-b border-gray-200 w-full">
+      <div className="xl:hidden flex flex-col gap-2 px-2 py-2 bg-white border-b border-gray-200 w-full">
         <div className="flex items-center">
           {/* Search Bar */}
           <div className="flex-1 relative mr-2">

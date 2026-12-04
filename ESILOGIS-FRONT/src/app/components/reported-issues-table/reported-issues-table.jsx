@@ -723,8 +723,8 @@ export default function ReportedIntervCards({
       
       {/* Scrollable content area */}
       <div className="flex-1 overflow-y-auto w-full">
-        {/* Desktop view - hidden on small screens */}
-        <div className="hidden sm:block w-full">
+        {/* Desktop view - hidden until there is room for the wide columns */}
+        <div className="hidden xl:block w-full">
           <div className="w-full">
             <div className="sticky top-0 z-10 bg-white w-full">
               <TableHeader 
@@ -762,8 +762,8 @@ export default function ReportedIntervCards({
           </div>
         </div>
       
-        {/* Mobile view - shown only on small screens */}
-        <div className="sm:hidden w-full">
+        {/* Mobile view - shown until there is room for the wide columns */}
+        <div className="xl:hidden w-full">
           {/* Mobile selection header - only show when items are selected */}
           {Object.values(selectedItems).some(selected => selected === true) && (
             <div className="sticky top-0 z-30 bg-gray-100 border-b border-gray-200 px-4 py-2 gap-2 flex items-center shadow-sm">
