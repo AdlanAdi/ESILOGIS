@@ -32,7 +32,7 @@ export default function NotificationsPage() {
         <div className="hidden sm:block absolute top-0 right-0 z-10">
           <Image src={arrows} alt="" width={212} />
         </div>
-        <div className={`w-full z-30 ${isMobile ? 'mt-10' : 'ml-[129px]'}`}>
+        <div className={`w-full min-w-0 z-30 ${isMobile ? 'mt-10' : 'ml-[129px]'}`}>
           <div className="">
             <h1 className="font-oxanium p-6 font-semibold text-[26.07px]">
               Notifications
@@ -71,8 +71,8 @@ const AddFilePopup = ({ onClose, onFileAdded }) => {
   };
 
   return (
-    <div className="fixed inset-0 flex justify-center items-center backdrop-blur-sm bg-black/30 z-50">
-      <div className="bg-white p-6 rounded-2xl shadow-lg w-[450px] h-auto text-center relative">
+    <div className="fixed inset-0 flex justify-center items-center backdrop-blur-sm bg-black/30 z-50 p-4">
+      <div className="bg-white p-6 rounded-2xl shadow-lg w-full max-w-[450px] h-auto text-center relative">
         <button 
           className="absolute top-4 right-4 text-black text-xl flex items-center" 
           onClick={onClose}
@@ -80,7 +80,7 @@ const AddFilePopup = ({ onClose, onFileAdded }) => {
           &#8592; Cancel
         </button>
 
-        <div className="mt-10 p-6 rounded-lg flex justify-center items-center w-[400px] h-[277px] mx-auto">
+        <div className="mt-10 p-6 rounded-lg flex justify-center items-center w-full max-w-[400px] h-[277px] mx-auto">
           <Image 
             src="/Images/file.svg" 
             alt="File Upload" 

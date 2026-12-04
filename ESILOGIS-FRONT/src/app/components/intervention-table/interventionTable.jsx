@@ -981,7 +981,7 @@ export default function TaskTable({
       {showDatePicker && (
         <div 
           ref={datePickerRef}
-          className="fixed inset-0 z-50 flex items-start justify-center pt-32 font-outfit"
+          className="fixed inset-0 z-50 flex items-start justify-center pt-32 px-4 font-outfit"
           style={{
             backgroundColor: 'rgba(0,0,0,0.3)'
           }}
@@ -991,7 +991,7 @@ export default function TaskTable({
             }
           }}
         >
-          <div className="bg-white shadow-lg rounded-md border border-gray-200 p-6 w-[400px]">
+          <div className="bg-white shadow-lg rounded-md border border-gray-200 p-6 w-full max-w-[400px]">
             <div className="flex justify-between items-center mb-4">
               <h4 className="text-base font-medium text-gray-800 flex items-center">
                 <Calendar size={20} className="mr-2" />

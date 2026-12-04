@@ -85,7 +85,7 @@ export default function AdminLayout({ children }) {
     <section className="w-full min-h-screen flex flex-row items-start justify-center bg-gray-100 relative overflow-hidden">    
       {/* Only render the sidebar if not mobile */}
       {!isMobile && (
-        <div className="fixed z-50 h-[749px] left-0 w-[140px] p-1">
+        <div className="fixed z-50 h-screen left-0 w-[140px] p-1">
           <Side 
             className="z-50" 
             email={user.email}
@@ -96,7 +96,7 @@ export default function AdminLayout({ children }) {
       
       {/* Only render Nav on mobile */}
       {isMobile && (
-        <div className="fixed z-50 w-full p-1 h-28">
+        <div className="fixed top-0 left-0 z-50 w-full p-1 h-28">
           <Nav 
             className="z-50" 
             email={user.email}
@@ -105,8 +105,10 @@ export default function AdminLayout({ children }) {
         </div>
       )}
       
-      {/* Main content area */}
-      <div className={`w-full`}>
+      {/* Main content area.
+          Pages already offset their own content for the fixed sidebar/Nav,
+          so this wrapper must stay full width. */}
+      <div className="w-full">
         {children}
       </div>
     </section>

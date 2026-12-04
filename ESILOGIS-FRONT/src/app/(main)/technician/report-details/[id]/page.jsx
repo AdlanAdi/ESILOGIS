@@ -422,7 +422,7 @@ export default function ReportIssueDetailsPage() {
         </div>
       )}
 
-      <div className={`w-full z-30 ${isMobile ? '' : 'ml-[120px]'}`}>
+      <div className={`w-full min-w-0 z-30 ${isMobile ? '' : 'ml-[120px]'}`}>
         {/* Header area with breadcrumb navigation */}
         <div className="mb-3">
           <h1 className="font-oxanium p-3 sm:p-6 font-semibold text-base sm:text-[26.07px] border-b">

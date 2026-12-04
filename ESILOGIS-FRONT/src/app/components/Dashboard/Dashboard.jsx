@@ -43,6 +43,24 @@ export default function DashboardContent() {
   const [resolutionData, setResolutionData] = useState([]);
   const [recentInterventions, setRecentInterventions] = useState([]);
 
+  // Keep the equipment-status donut inside its column at small widths.
+  const pieChartRef = useRef(null);
+  const [pieRadius, setPieRadius] = useState(100);
+
+  useEffect(() => {
+    const el = pieChartRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+
+    const observer = new ResizeObserver((entries) => {
+      const { width, height } = entries[0].contentRect;
+      const fitted = Math.floor(Math.min(width, height) / 2) - 4;
+      setPieRadius(Math.max(30, Math.min(100, fitted)));
+    });
+
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
   // Close popup when clicking outside
   useEffect(() => {
     function handleClickOutside(event) {
@@ -475,14 +493,14 @@ export default function DashboardContent() {
 
           {/* Pie Chart - Make it span 2 columns instead of 1 */}
           <div className="bg-gray-100 rounded-lg shadow-2xl p-4 relative flex flex-row min-h-[370px] h-full md:col-span-2">
-            <div className="flex-1 flex items-center w-3.5/5 flex-col">
+            <div ref={pieChartRef} className="flex-1 flex items-center w-3.5/5 flex-col">
               <h3 className="text-md font-medium text-[#757575]">Overall Equipment Status</h3>
               <ResponsiveContainer width="100%" height="100%">
                 <PieChart>
                   <Pie
                     data={equipmentStats}
-                    innerRadius={90}
-                    outerRadius={100}
+                    innerRadius={Math.max(24, Math.round(pieRadius * 0.9))}
+                    outerRadius={pieRadius}
                     dataKey="value"
                     paddingAngle={2}
                   >

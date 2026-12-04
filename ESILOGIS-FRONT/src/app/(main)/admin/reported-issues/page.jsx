@@ -765,7 +765,7 @@ export default function InterventionsPage() {
       )}
       
       {/* Main content */}
-      <div className={`w-full z-30 ${isMobile ? 'mt-24' : 'ml-[134px]'}`}>
+      <div className={`w-full min-w-0 z-30 ${isMobile ? 'mt-24' : 'ml-[134px]'}`}>
         <div className="">
           <h1 className="p-6 font-semibold text-[26.07px]">
             Reported Issues

@@ -42,7 +42,7 @@ export default function EditEquipmentPage() {
 
     
 
-      <div className={`w-full z-30 ${isMobile ? 'mt-10' : 'ml-[129px]'}`}>
+      <div className={`w-full min-w-0 z-30 ${isMobile ? 'mt-10' : 'ml-[129px]'}`}>
         <div className="">
           <h1 className="font-oxanium p-6 font-semibold text-[26.07px] border-2">
             <Breadcrumb items={breadcrumbItems} />
@@ -80,8 +80,8 @@ function AddFilePopup({ onClose, onFileAdded }) {
   };
 
   return (
-    <div className="fixed inset-0 flex justify-center items-center backdrop-blur-sm bg-black/30 z-50">
-      <div className="bg-white rounded-2xl shadow-lg w-[400px] h-auto text-center relative p-5">
+    <div className="fixed inset-0 flex justify-center items-center backdrop-blur-sm bg-black/30 z-50 p-4">
+      <div className="bg-white rounded-2xl shadow-lg w-full max-w-[400px] h-auto text-center relative p-5">
         <button
           className="absolute top-4 right-4 text-black text-xl flex items-center"
           onClick={onClose}
@@ -89,7 +89,7 @@ function AddFilePopup({ onClose, onFileAdded }) {
           &#8592; Cancel
         </button>
 
-        <div className="mt-10 p-6 rounded-lg flex justify-center items-center w-[350px] h-[277px] mx-auto">
+        <div className="mt-10 p-6 rounded-lg flex justify-center items-center w-full max-w-[350px] h-[277px] mx-auto">
           <Image src="/Images/file.svg" alt="File Upload" width={400} height={277} />
         </div>
 

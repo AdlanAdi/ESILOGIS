@@ -387,7 +387,7 @@ export default function InterventionsPage() {
                 </div>
             )}
 
-            <div className={`w-full ${isMobile ? "mt-10" : "ml-[129px]"}`}>
+            <div className={`w-full min-w-0 ${isMobile ? "mt-10" : "ml-[129px]"}`}>
                 <div className="">
                     <h1 className=" p-6 font-semibold text-[26.07px]">
                         Preventive Interventions (PI)

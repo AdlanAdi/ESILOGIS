@@ -220,7 +220,7 @@ export default function Login() {
       {/* Login Container */}
       <div className="flex flex-col items-center justify-center gap-10 w-[300px] h-[550px] md:w-[434px] md:h-[400px]">
         {/* Logo */}
-        <div className="flex flex-row justify-center items-center w-[500px] h-[120px]">
+        <div className="flex flex-row justify-center items-center w-full max-w-[500px] h-[120px]">
           <Image
             src="/Images/esilogisLogo.svg"
             alt="Esilogis Logo"

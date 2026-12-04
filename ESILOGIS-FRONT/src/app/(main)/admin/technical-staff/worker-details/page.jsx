@@ -1,6 +1,4 @@
 'use client';
-import Nav from '@/app/components/NavBar/Nav';
-import Side from '@/app/components/sidebar/Sidebar';
 import WorkerDetails from '@/app/components/Details/WorkerDetails';
 import Image from 'next/image';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
@@ -137,19 +135,7 @@ export default function EditWorkerDetailPage() {
           <Image src={arrows} alt="" width={212}/>
         </div>
          
-        {!isMobile && (
-          <div className="fixed z-50 h-[749px] left-0 w-[140px] p-1">
-            <Side className="z-50" firstName='ADI' lastName='ADLAN' role='admin' />
-          </div>
-        )}
-         
-        {isMobile && (
-          <div className="fixed z-50 w-full p-1 h-28">
-            <Nav className="z-50" firstName='ADI' lastName='ADLAN' role='admin' />
-          </div>
-        )}
-         
-        <div className={`w-full z-30 ${isMobile ? 'mt-10' : 'ml-[129px]'}`}>
+        <div className={`w-full min-w-0 z-30 ${isMobile ? 'mt-10' : 'ml-[129px]'}`}>
           <div className="">
             <h1 className="font-oxanium p-6 font-semibold text-[26.07px] h-[89px] border">
               <Breadcrumb items={breadcrumbItems}/>

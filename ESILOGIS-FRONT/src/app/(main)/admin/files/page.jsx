@@ -353,7 +353,7 @@ export default function FilesPage() {
 
 
 
-        <div className={`w-full z-30 ${isMobile ? 'mt-10' : 'ml-[129px]'}`}>
+        <div className={`w-full min-w-0 z-30 ${isMobile ? 'mt-10' : 'ml-[129px]'}`}>
           <div className="">
             <h1 className="font-oxanium p-6 font-semibold text-[26.07px]">
               Files

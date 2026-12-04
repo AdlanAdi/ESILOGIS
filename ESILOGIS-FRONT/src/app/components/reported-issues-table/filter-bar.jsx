@@ -320,7 +320,7 @@ const FilterBar = ({
       {showDatePicker && (
         <div 
           ref={datePickerRef}
-          className="fixed inset-0 z-50 flex items-start justify-center pt-32"
+          className="fixed inset-0 z-50 flex items-start justify-center pt-32 px-4"
           style={{
             backgroundColor: 'rgba(0,0,0,0.3)'
           }}
@@ -330,7 +330,7 @@ const FilterBar = ({
             }
           }}
         >
-          <div className="bg-white shadow-lg rounded-md border border-gray-200 p-6 w-[400px]">
+          <div className="bg-white shadow-lg rounded-md border border-gray-200 p-6 w-full max-w-[400px]">
             <div className="flex justify-between items-center mb-4">
               <h4 className="text-base font-medium text-gray-800 flex items-center">
                 <Calendar size={20} className="mr-2" />

@@ -41,7 +41,7 @@ export default function AdminAddTechnicalStaff() {
      <div className="hidden sm:block absolute top-0 right-0  z-10"> 
       <Image src={arrows} alt="" width={212}/>
      </div> 
-      <div className={`w-full   z-30 ${isMobile ? 'mt-10' : 'ml-[129px]'}`}>
+      <div className={`w-full min-w-0   z-30 ${isMobile ? 'mt-10' : 'ml-[129px]'}`}>
         <div className="">
           <h1 className="font-oxanium p-6 font-semibold text-[26.07px] border-2">
             <Breadcrumb items={breadcrumbItems}/>
