@@ -31,7 +31,9 @@ const FilterBar = ({
 }) => {
   // State for filter popups
   const [showMobileFilters, setShowMobileFilters] = useState(false);
+  const [showDesktopFilters, setShowDesktopFilters] = useState(false);
   const filterRef = useRef(null);
+  const desktopFilterRef = useRef(null);
   const dateButtonRef = useRef(null);
   
   // State for direct date input
@@ -78,22 +80,83 @@ const FilterBar = ({
     setShowDatePicker(false);
   };
   
-  // Handle clicks outside the filter popup
+  // Handle clicks outside the filter popups
   useEffect(() => {
     const handleClickOutside = (event) => {
       if (filterRef.current && !filterRef.current.contains(event.target)) {
         setShowMobileFilters(false);
       }
+      if (desktopFilterRef.current && !desktopFilterRef.current.contains(event.target)) {
+        setShowDesktopFilters(false);
+      }
     };
     
-    if (showMobileFilters) {
+    if (showMobileFilters || showDesktopFilters) {
       document.addEventListener('mousedown', handleClickOutside);
     }
     
     return () => {
       document.removeEventListener('mousedown', handleClickOutside);
     };
-  }, [showMobileFilters]);
+  }, [showMobileFilters, showDesktopFilters]);
+
+  // Shared status/priority options used by both the mobile popup and desktop dropdown
+  const renderFilterOptions = () => (
+    <div className="p-3">
+      {/* Status section */}
+      <h3 className="font-medium mb-2">Status</h3>
+      <div className="space-y-1 mb-4">
+        <button 
+          onClick={() => setFilterStatus("All")}
+          className={`block w-full text-left px-3 py-2 text-sm rounded ${
+            filterStatus === "All" ? "bg-blue-100 text-blue-700" : "hover:bg-gray-100"
+          }`}
+        >
+          All
+        </button>
+        {statusOptions
+          .filter(status => status !== "-")
+          .map(status => (
+            <button 
+              key={`status-${status}`}
+              onClick={() => setFilterStatus(status)}
+              className={`block w-full text-left px-3 py-2 text-sm rounded ${
+                filterStatus === status ? "bg-blue-100 text-blue-700" : "hover:bg-gray-100"
+              }`}
+            >
+              {status}
+            </button>
+          ))}
+      </div>
+      
+      {/* Priority section */}
+      <h3 className="font-medium mb-2">Priority</h3>
+      <div className="space-y-1">
+        <button 
+          onClick={() => setFilterPriority("All")}
+          className={`block w-full text-left px-3 py-2 text-sm rounded ${
+            filterPriority === "All" ? "bg-blue-100 text-blue-700" : "hover:bg-gray-100"
+          }`}
+        >
+          All
+        </button>
+        {priorityOptions.map(priority => (
+          <button 
+            key={`priority-${priority}`}
+            onClick={() => setFilterPriority(priority)}
+            className={`block w-full text-left px-3 py-2 text-sm rounded ${
+              filterPriority === priority ? "bg-blue-100 text-blue-700" : "hover:bg-gray-100"
+            }`}
+          >
+            {priority}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+
+  const activeFilterCount =
+    (filterStatus !== "All" ? 1 : 0) + (filterPriority !== "All" ? 1 : 0);
 
   return (
     <div className="relative">
@@ -153,57 +216,7 @@ const FilterBar = ({
             {/* Filter popup menu */}
             {showMobileFilters && (
               <div className="absolute right-0 mt-1 w-60 bg-white rounded-md shadow-lg z-30 border border-gray-200">
-                <div className="p-3">
-                  {/* Status section */}
-                  <h3 className="font-medium mb-2">Status</h3>
-                  <div className="space-y-1 mb-4">
-                    <button 
-                      onClick={() => setFilterStatus("All")}
-                      className={`block w-full text-left px-3 py-2 text-sm rounded ${
-                        filterStatus === "All" ? "bg-blue-100 text-blue-700" : "hover:bg-gray-100"
-                      }`}
-                    >
-                      All
-                    </button>
-                    {statusOptions
-                      .filter(status => status !== "-")
-                      .map(status => (
-                        <button 
-                          key={`status-${status}`}
-                          onClick={() => setFilterStatus(status)}
-                          className={`block w-full text-left px-3 py-2 text-sm rounded ${
-                            filterStatus === status ? "bg-blue-100 text-blue-700" : "hover:bg-gray-100"
-                          }`}
-                        >
-                          {status}
-                        </button>
-                      ))}
-                  </div>
-                  
-                  {/* Priority section */}
-                  <h3 className="font-medium mb-2">Priority</h3>
-                  <div className="space-y-1">
-                    <button 
-                      onClick={() => setFilterPriority("All")}
-                      className={`block w-full text-left px-3 py-2 text-sm rounded ${
-                        filterPriority === "All" ? "bg-blue-100 text-blue-700" : "hover:bg-gray-100"
-                      }`}
-                    >
-                      All
-                    </button>
-                    {priorityOptions.map(priority => (
-                      <button 
-                        key={`priority-${priority}`}
-                        onClick={() => setFilterPriority(priority)}
-                        className={`block w-full text-left px-3 py-2 text-sm rounded ${
-                          filterPriority === priority ? "bg-blue-100 text-blue-700" : "hover:bg-gray-100"
-                        }`}
-                      >
-                        {priority}
-                      </button>
-                    ))}
-                  </div>
-                </div>
+                {renderFilterOptions()}
               </div>
             )}
           </div>
@@ -222,9 +235,9 @@ const FilterBar = ({
       
       {/* Desktop view - hidden until the wider layout fits */}
       <div className="hidden xl:block">
-        <div className="flex flex-wrap items-center px-4 py-4 bg-gray-100 border-b border-gray-300 sticky top-0 z-10">
+        <div className="flex flex-nowrap items-center px-4 py-4 bg-gray-100 border-b border-gray-300 sticky top-0 z-10">
           {/* Search Input */}
-          <div className="relative w-[285px] mb-0">
+          <div className="relative w-[285px] shrink-0">
             <Search className="absolute mb-0.5 right-2 bottom-[3px] w-[20px]" />
             <input
               type="text"
@@ -236,9 +249,9 @@ const FilterBar = ({
           </div>
           
           {/* Date Filter Button and Dropdown with X icon for reset */}
-          <div className="relative mx-4" ref={dateButtonRef}>
+          <div className="relative mx-4 shrink-0" ref={dateButtonRef}>
             <button 
-              className="flex items-center border border-gray-300 rounded-md px-3 py-2 bg-gray-200 text-sm"
+              className="flex items-center border border-gray-300 rounded-md px-3 py-2 bg-gray-200 text-sm whitespace-nowrap"
               onClick={() => setShowDatePicker(!showDatePicker)}
             >
               <span className="mr-2">{getDateLabel()}</span>
@@ -260,12 +273,12 @@ const FilterBar = ({
             )}
           </div>
 
-          {/* Filter buttons - Status and Priority together */}
-          <div className="flex flex-wrap gap-1 ">
+          {/* Filter options inline only when the whole row fits, otherwise a dropdown */}
+          <div className="hidden 2xl:flex flex-nowrap gap-1 shrink-0">
             {/* Single All button at the start */}
             <button 
               onClick={resetAllFilters}
-              className={`px-4 py-1 text-sm rounded-md ${
+              className={`px-4 py-1 text-sm rounded-md whitespace-nowrap ${
                 filterStatus === "All" && filterPriority === "All"
                   ? "bg-black text-white"
                   : "bg-gray-200 text-gray-800"
@@ -281,7 +294,7 @@ const FilterBar = ({
                 <button 
                   key={`status-${status}`}
                   onClick={() => setFilterStatus(status)}
-                  className={`px-3 py-2 text-sm rounded-md ${
+                  className={`px-3 py-2 text-sm rounded-md whitespace-nowrap ${
                     filterStatus === status
                       ? "bg-black text-white"
                       : "bg-gray-200 text-gray-800"
@@ -296,7 +309,7 @@ const FilterBar = ({
               <button 
                 key={`priority-${priority}`}
                 onClick={() => setFilterPriority(priority)}
-                className={`px-3 py-2 text-sm rounded-md ${
+                className={`px-3 py-2 text-sm rounded-md whitespace-nowrap ${
                   filterPriority === priority
                     ? "bg-black text-white"
                     : "bg-gray-200 text-gray-800"
@@ -306,9 +319,36 @@ const FilterBar = ({
               </button>
             ))}
           </div>
+
+          {/* Dropdown filter for widths where the pills do not fit */}
+          <div className="relative 2xl:hidden shrink-0" ref={desktopFilterRef}>
+            <button
+              type="button"
+              onClick={() => {
+                setShowDatePicker(false);
+                setShowDesktopFilters((prev) => !prev);
+              }}
+              className="flex items-center border border-gray-300 rounded-md px-3 py-2 bg-gray-200 text-sm whitespace-nowrap"
+            >
+              <Filter size={16} className={`mr-1 ${showDesktopFilters ? "text-blue-500" : ""}`} />
+              Filters
+              {activeFilterCount > 0 && (
+                <span className="ml-1 bg-[#0060B4] text-white text-xs rounded-full w-5 h-5 flex items-center justify-center">
+                  {activeFilterCount}
+                </span>
+              )}
+              <ChevronDown size={16} className="ml-1" />
+            </button>
+
+            {showDesktopFilters && (
+              <div className="absolute left-0 mt-1 w-60 bg-white rounded-md shadow-lg z-30 border border-gray-200">
+                {renderFilterOptions()}
+              </div>
+            )}
+          </div>
           
-          <Link href="../../admin/reported-issues/report-issue">
-            <button className="flex cursor-pointer items-center bg-[#0060B4] text-white rounded-md px-5 py-2 text-sm ml-20" >
+          <Link href="../../admin/reported-issues/report-issue" className="ml-auto shrink-0">
+            <button className="flex cursor-pointer items-center bg-[#0060B4] text-white rounded-md px-5 py-2 text-sm whitespace-nowrap" >
               <span className="mr-1">+</span>
               Add Report
             </button>
