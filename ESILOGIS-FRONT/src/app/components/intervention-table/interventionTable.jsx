@@ -665,7 +665,7 @@ export default function TaskTable({
         </div>
 
         {showDropdown && (
-          <div className="absolute z-50 bg-white shadow-lg rounded p-2 border border-gray-200 w-48 mt-1 left-0 font-outfit">
+          <div className="relative z-50 bg-white shadow-lg rounded p-2 border border-gray-200 w-48 mt-1 font-outfit">
             <h4 className="font-semibold text-sm mb-1">Assigned Technicians:</h4>
             <ul className="text-sm">
               {row.assignees.map((assignee, index) => (
@@ -912,7 +912,7 @@ export default function TaskTable({
           pointerOnHover
           responsive
           fixedHeader
-          fixedHeaderScrollHeight="calc(100vh - 250px)"
+          fixedHeaderScrollHeight="calc(100vh - 310px)"
           customStyles={{ 
             table: {
               style: {

@@ -387,7 +387,7 @@ export default function InterventionsPage() {
                 </div>
             )}
 
-            <div className={`w-full min-w-0 ${isMobile ? "mt-10" : "ml-[129px]"}`}>
+            <div className={`w-full min-w-0 ${isMobile ? "mt-16" : "ml-[134px]"}`}>
                 <div className="">
                     <h1 className=" p-6 font-semibold text-[26.07px]">
                         Preventive Interventions (PI)
@@ -477,12 +477,12 @@ export default function InterventionsPage() {
                         </div>
                     </div>
                 )}
-            </div>
 
-            <div className="absolute bottom-0 right-0 p-5 text-white rounded-xl">
-                <button className="bg-[#474747] px-24 py-1 rounded-xl">
-                    Download as pdf
-                </button>
+                <div className="flex justify-end px-4 py-3 text-white">
+                    <button className="bg-[#474747] px-24 py-1 rounded-xl">
+                        Download as pdf
+                    </button>
+                </div>
             </div>
         </section>
     );

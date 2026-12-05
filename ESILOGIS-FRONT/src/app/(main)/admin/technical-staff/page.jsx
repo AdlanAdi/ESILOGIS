@@ -214,7 +214,7 @@ const handleStatusChange = async (ids, status) => {
       
      
       
-      <div className={`w-full min-w-0 z-30 ${isMobile ? 'mt-28' : 'ml-[140px]'}`}>
+      <div className={`w-full min-w-0 z-30 ${isMobile ? 'mt-16' : 'ml-[134px]'}`}>
         <div className="">
           <h1 className="font-oxanium p-6 font-semibold text-[26.07px]">
             Technical Staff

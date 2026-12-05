@@ -96,7 +96,7 @@ export default function AdminLayout({ children }) {
       
       {/* Only render Nav on mobile */}
       {isMobile && (
-        <div className="fixed top-0 left-0 z-50 w-full p-1 h-28">
+        <div className="fixed top-0 left-0 z-50 w-full p-1">
           <Nav 
             className="z-50" 
             email={user.email}

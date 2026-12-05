@@ -765,7 +765,7 @@ export default function InterventionsPage() {
       )}
       
       {/* Main content */}
-      <div className={`w-full min-w-0 z-30 ${isMobile ? 'mt-24' : 'ml-[134px]'}`}>
+      <div className={`w-full min-w-0 z-30 ${isMobile ? 'mt-16' : 'ml-[134px]'}`}>
         <div className="">
           <h1 className="p-6 font-semibold text-[26.07px]">
             Reported Issues
@@ -840,36 +840,36 @@ export default function InterventionsPage() {
             />
           </div>
         )}
+
+        {/* Export actions - in normal flow below the table */}
+        <div className="flex flex-wrap justify-end gap-2 px-4 py-3">
+          {/* CSV Export Button */}
+          <button 
+            className={`bg-[#49733e] px-6 py-2 rounded-xl hover:bg-[#3a5d30] transition-colors text-white flex items-center ${isSubmitting ? 'opacity-70 cursor-not-allowed' : ''}`}
+            onClick={handleExportCSV}
+            disabled={isSubmitting || loading || !!error || reports.length === 0}
+          >
+            {isSubmitting ? (
+              <><Loader className="h-4 w-4 mr-2 animate-spin" /> Generating...</>
+            ) : (
+              <><FileDown className="h-4 w-4 mr-2" /> Export CSV</>
+            )}
+          </button>
+          
+          {/* PDF Export Button */}
+          <button 
+            className={`bg-[#474747] px-6 py-2 rounded-xl hover:bg-[#333333] transition-colors text-white flex items-center ${isSubmitting ? 'opacity-70 cursor-not-allowed' : ''}`}
+            onClick={handleExportPDF}
+            disabled={isSubmitting || loading || !!error || reports.length === 0}
+          >
+            {isSubmitting ? (
+              <><Loader className="h-4 w-4 mr-2 animate-spin" /> Generating PDF...</>
+            ) : (
+              'Download as PDF'
+            )}
+          </button>
+        </div>
       </div>
-      
-      {/* PDF Export Button - Fixed position that adapts to viewport */}
-      <div className="fixed bottom-5 right-5 z-40 flex gap-2"> 
-      {/* CSV Export Button */}
-      <button 
-        className={`bg-[#49733e] px-6 py-2 rounded-xl hover:bg-[#3a5d30] transition-colors text-white flex items-center ${isSubmitting ? 'opacity-70 cursor-not-allowed' : ''}`}
-        onClick={handleExportCSV}
-        disabled={isSubmitting || loading || !!error || reports.length === 0}
-      >
-        {isSubmitting ? (
-          <><Loader className="h-4 w-4 mr-2 animate-spin" /> Generating...</>
-        ) : (
-          <><FileDown className="h-4 w-4 mr-2" /> Export CSV</>
-        )}
-      </button>
-      
-      {/* PDF Export Button */}
-      <button 
-        className={`bg-[#474747] px-6 py-2 rounded-xl hover:bg-[#333333] transition-colors text-white flex items-center ${isSubmitting ? 'opacity-70 cursor-not-allowed' : ''}`}
-        onClick={handleExportPDF}
-        disabled={isSubmitting || loading || !!error || reports.length === 0}
-      >
-        {isSubmitting ? (
-          <><Loader className="h-4 w-4 mr-2 animate-spin" /> Generating PDF...</>
-        ) : (
-          'Download as PDF'
-        )}
-      </button>
-    </div>
     </section>
   );
 }

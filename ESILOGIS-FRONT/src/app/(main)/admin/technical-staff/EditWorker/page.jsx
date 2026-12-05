@@ -10,7 +10,7 @@ export default function EditWorkerPage() {
   return (
     <>
       <section className="w-full min-h-screen bg-[#f4f4f4]">
-        <div className="md:ml-[129px] flex flex-col px-4 sm:px-6">
+        <div className="sm:ml-[134px] flex flex-col px-4 sm:px-6">
           <div className="pt-4 hidden md:block">
             <Header title="Details" />
           </div>

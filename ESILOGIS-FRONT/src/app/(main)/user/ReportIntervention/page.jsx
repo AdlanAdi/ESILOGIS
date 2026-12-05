@@ -64,7 +64,7 @@ export default function ReportIssueUserPage() {
 
       {/* Main content */}
       <div className={`w-full ${isMobile ? '' : ''} min-h-screen flex flex-col`}>
-        <div className={`flex-1 p-4 ${isMobile ? 'mt-10' : ''}`}>
+        <div className={`flex-1 p-4 ${isMobile ? 'mt-16' : ''}`}>
         <ReportIssueFormUser 
   onScanClick={handleShowScanPopup}
   onPhotoClick={handleShowPhotoPopup}  // This correctly passes the handler

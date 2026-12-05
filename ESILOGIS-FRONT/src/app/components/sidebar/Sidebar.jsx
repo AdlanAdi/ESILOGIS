@@ -40,8 +40,7 @@ export default function Side({ email , role }) {
   // Calculate responsive sidebar widths based on screen size
   const getClosedWidth = () => {
     if (windowWidth < 640) return "70px";  // mobile
-    if (windowWidth < 1024) return "100px"; // tablet
-    return "130px"; // desktop
+    return "130px"; // tablet and desktop keep the same rail width so content offsets line up
   };
 
   const getOpenWidth = () => {

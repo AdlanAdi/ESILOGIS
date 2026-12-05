@@ -36,20 +36,20 @@ export default function EquipmentPage() {
       
     
       
-      <div className={`w-full min-w-0 z-30 ${isMobile ? 'mt-10' : 'ml-[129px]'}`}>
+      <div className={`w-full min-w-0 z-30 ${isMobile ? 'mt-16' : 'ml-[134px]'}`}>
         <div className="">
           <h1 className="font-oxanium p-6 font-semibold text-[26.07px]">
             Equipments
           </h1>
         </div>
 
-        <div className="h-[665px] overflow-y-scroll pb-30">
+        <div className="h-[665px] overflow-y-scroll">
           <EquipementsTable />
         </div>
-      </div>
-      
-      <div className="absolute bottom-0 right-0 p-5 text-white rounded-xl"> 
-        <button className='bg-[#474747] px-24 py-1 rounded-xl'>Download as pdf</button>
+
+        <div className="flex justify-end px-5 py-3 text-white">
+          <button className='bg-[#474747] px-24 py-1 rounded-xl'>Download as pdf</button>
+        </div>
       </div>
     </section>
   );
