@@ -157,3 +157,25 @@
 button {
     cursor: pointer;
   }
+
+/* ---------------------------------------------------------------------------
+   Sidebar flyout
+   The fixed rail is 130px wide and expands on hover (220px on tablets,
+   250px on desktop). Shift the page content by the same amount so the
+   expanded rail never overlaps the page.
+--------------------------------------------------------------------------- */
+@media (min-width: 640px) {
+  .app-content {
+    transition: padding-left 300ms ease;
+  }
+
+  .app-shell:has(.app-sidebar:hover) .app-content {
+    padding-left: 90px;
+  }
+}
+
+@media (min-width: 1024px) {
+  .app-shell:has(.app-sidebar:hover) .app-content {
+    padding-left: 120px;
+  }
+}

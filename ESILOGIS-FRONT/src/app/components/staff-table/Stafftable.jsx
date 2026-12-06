@@ -653,22 +653,22 @@ export default function StaffTable({
   return (
     <div className="w-full flex flex-col h-screen font-outfit">
       {/* Filters and Search - Fixed at top with UPDATED DROPDOWN FILTER DESIGN */}
-      <div className="px-2 sm:px-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 sm:gap-4 py-3 sm:h-[74px] w-full border-t border-b border-gray-300 bg-gray-100 sticky top-0 z-30 font-outfit">
-        <div className="flex flex-col sm:flex-row w-full sm:w-auto gap-3 sm:gap-4">
+      <div className="px-2 sm:px-4 flex flex-col lg:flex-row items-start lg:items-center justify-between gap-3 lg:gap-4 py-3 lg:h-[74px] w-full border-t border-b border-gray-300 bg-gray-100 sticky top-0 z-30 font-outfit">
+        <div className="flex flex-col lg:flex-row w-full lg:w-auto gap-3 lg:gap-4">
           {/* Search input */}
-          <div className="relative w-full sm:w-[285px]">
-            <Search className="absolute mb-0.5 right-2 bottom-[8px] sm:bottom-[3px] w-[20px]" />
+          <div className="relative w-full lg:w-[285px]">
+            <Search className="absolute mb-0.5 right-2 bottom-[8px] lg:bottom-[3px] w-[20px]" />
             <input
               type="text"
               placeholder="Search"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              className="border p-2 sm:p-4 rounded-[10px] h-[40px] sm:h-[31px] w-full sm:w-[285px] outline-none bg-white font-outfit"
+              className="border p-2 lg:p-4 rounded-[10px] h-[40px] lg:h-[31px] w-full lg:w-[285px] outline-none bg-white font-outfit"
             />
           </div>
           
           {/* Filters toggle for mobile */}
-          <div className="sm:hidden flex justify-between w-full">
+          <div className="lg:hidden flex justify-between w-full">
             <button 
               onClick={() => setShowFilters(!showFilters)}
               className="flex items-center gap-2 bg-gray-200 px-3 py-2 rounded-[7px] font-outfit"
@@ -690,7 +690,7 @@ export default function StaffTable({
           </div>
 
           {/* UPDATED: Filter dropdowns section */}
-          <div className={`flex flex-col sm:flex-row gap-2 w-full sm:w-auto ${showFilters ? "flex" : "hidden sm:flex"}`}>
+          <div className={`flex flex-col lg:flex-row gap-2 w-full lg:w-auto ${showFilters ? "flex" : "hidden lg:flex"}`}>
             {/* All filters reset button */}
             <button
               onClick={clearAllFilters}
@@ -786,7 +786,7 @@ export default function StaffTable({
         {/* Add Staff Button (Desktop only) */} 
         {role !== "technician" && addStaffLink && (
           <Link href={addStaffLink}>
-            <button className="hidden sm:flex bg-[#0060B4] text-white p-3 rounded-[15px] h-[31px] w-[120px] items-center justify-around font-outfit font-normal cursor-pointer whitespace-nowrap">
+            <button className="hidden lg:flex bg-[#0060B4] text-white p-3 rounded-[15px] h-[31px] w-[120px] items-center justify-around font-outfit font-normal cursor-pointer whitespace-nowrap">
               <span className="text-[20px]">+</span> <span>Add Staff</span>
             </button>
           </Link>

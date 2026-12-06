@@ -26,11 +26,9 @@ export default function Nav({email,role}) {
   
   // State for temporary click effects
   const [paneClickEffect, setPaneClickEffect] = useState(false);
-  const [translationClickEffect, setTranslationClickEffect] = useState(false);
   
   const controls = useAnimationControls();
   const paneIconControls = useAnimationControls();
-  const translationIconControls = useAnimationControls();
   
   // Active states for click feedback
   const [menuActive, setMenuActive] = useState(false);
@@ -84,17 +82,6 @@ export default function Nav({email,role}) {
       sessionStorage.removeItem('token');
       router.push('../../login/');
     }, 300);
-  };
-  
-  const handleTranslationClick = () => {
-    setTranslationClickEffect(true);
-    setTimeout(() => setTranslationClickEffect(false), 300);
-    
-    translationIconControls.start({
-      scale: [1, 0.85, 1],
-      opacity: [1, 0.7, 1],
-      transition: { duration: 0.2 }
-    });
   };
   
   // Use normalized role for comparison
@@ -164,13 +151,8 @@ export default function Nav({email,role}) {
       <div className="w-full pl-6 pt-2 flex justify-around items-center h-auto">
         <Image src={esilogislogo2} alt="" width={40} className="ml-1" />  
         
-        <motion.div
-          animate={translationIconControls}
-          onClick={handleTranslationClick}
-          className="cursor-pointer mx-30"
-          whileTap={{ scale: 0.9 }}
-        >
-        </motion.div>
+        {/* Flexible spacer keeps the logo left and the actions right on narrow screens */}
+        <div className="flex-1" />
         
         <div className="w-fit h-fit gap-4 flex flex-row pr-6">
           {/* Bell icon only for ADMIN and TECHNICIAN */}

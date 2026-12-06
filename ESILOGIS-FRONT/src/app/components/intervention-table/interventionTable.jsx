@@ -790,21 +790,21 @@ export default function TaskTable({
 
   return (
     <div className="w-full relative font-outfit">
-      <div className="px-4 flex flex-row items-center justify-between gap-4 h-[74px] w-full border-t border-b border-gray-300">
-        <div className="flex flex-row w-auto gap-4">
-          <div className="relative w-[285px]">
+      <div className="px-4 flex flex-wrap items-center justify-between gap-3 py-2 min-h-[74px] w-full border-t border-b border-gray-300">
+        <div className="flex flex-row flex-wrap items-center gap-3 min-w-0 w-full lg:w-auto">
+          <div className="relative w-full sm:w-[285px] max-w-full">
             <Search className="absolute mb-0.5 right-2 bottom-[3px] w-[20px]" />
             <input
               type="text"
               placeholder="Search"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              className="border p-4 rounded-[10px] h-[31px] w-[285px] outline-none bg-white font-outfit"
+              className="border p-4 rounded-[10px] h-[31px] w-full outline-none bg-white font-outfit"
             />
           </div>
 
           {/* Updated Date Filter Button */}
-          <div className="relative mr-4 font-outfit" ref={datePickerRef}>
+          <div className="relative font-outfit" ref={datePickerRef}>
             <button 
               className={`flex items-center border border-gray-300 rounded-md px-3 py-2 ${selectedDate ? "bg-black text-white" : "bg-gray-200"} h-[31px] cursor-pointer`}
               onClick={() => setShowDatePicker(!showDatePicker)}

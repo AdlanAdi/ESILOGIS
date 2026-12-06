@@ -28,7 +28,9 @@ export default function Side({ email , role }) {
   const [isOpen, setIsOpen] = useState(false);
   const [isSidebarFullyOpen, setIsSidebarFullyOpen] = useState(false);
   const [hoveredIndex, setHoveredIndex] = useState(null);
-  const [windowWidth, setWindowWidth] = useState(0);
+  const [windowWidth, setWindowWidth] = useState(() =>
+    typeof window !== "undefined" ? window.innerWidth : 1024
+  );
   const controls = useAnimationControls();
   const router = useRouter();
   
