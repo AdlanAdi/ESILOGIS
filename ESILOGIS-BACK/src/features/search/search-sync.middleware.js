@@ -20,12 +20,22 @@ const ROUTE_TYPES = [
 
 const WRITE_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 
+// Login and password flows are POSTs but do not change any indexed user field,
+// so they should not schedule a reindex.
+const SKIP_PREFIXES = [
+    "/auth/login",
+    "/auth/forgot-password",
+    "/auth/reset-password",
+    "/auth/google",
+];
+
 function searchSyncMiddleware(req, res, next) {
     if (!WRITE_METHODS.has(req.method)) return next();
 
     const url = req.originalUrl || req.url || "";
     // The search endpoints manage the indices themselves.
     if (url.startsWith("/api/search")) return next();
+    if (SKIP_PREFIXES.some((prefix) => url.startsWith(prefix))) return next();
 
     const match = ROUTE_TYPES.find(([prefix]) => url.startsWith(prefix));
     if (!match) return next();
