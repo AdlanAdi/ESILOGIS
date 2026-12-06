@@ -12,6 +12,7 @@ const {
 const { uploadLimiter } = require("../../middleware/rate-limit.middleware");
 const { Role } = require("@prisma/client");
 const logger = require("../../utils/logger");
+const { resolveSearchIds } = require("../search/search-query");
 
 const filesRouter = express.Router();
 
@@ -322,10 +323,21 @@ filesRouter.get("/documents", authenticate, async (req, res) => {
             "text/csv",
         ];
 
+        const where = {
+            mimetype: { in: documentMimeTypes },
+        };
+
+        const term =
+            typeof req.query.search === "string" ? req.query.search.trim() : "";
+        if (term) {
+            const matchingIds = await resolveSearchIds("document", term, {
+                limit: 2000,
+            });
+            if (matchingIds !== null) where.id = { in: matchingIds };
+        }
+
         const documents = await prisma.document.findMany({
-            where: {
-                mimetype: { in: documentMimeTypes },
-            },
+            where,
             include: {
                 uploadedBy: {
                     select: {

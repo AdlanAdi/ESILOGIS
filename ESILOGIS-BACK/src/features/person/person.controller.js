@@ -70,9 +70,12 @@ async function createTechnician(req, res) {
 // Function to get all technicians
 async function getAllTechnicians(req, res) {
     try {
-        const technicians = await personService.getAllTechnicians();
+        const search =
+            typeof req.query.search === "string" ? req.query.search : "";
+        const technicians = await personService.getAllTechnicians(search);
 
-        if (!technicians || technicians.length === 0) {
+        // A search with no matches is a valid, empty result rather than a 404.
+        if ((!technicians || technicians.length === 0) && !search.trim()) {
             logger.warn("No technicians found in database");
             return res.status(404).json({ 
                 success: false,

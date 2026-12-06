@@ -34,7 +34,9 @@ async function createLocation(req, res) {
 // Get All Locations
 async function getLocations(req, res) {
     try {
-        const locations = await locationService.getLocations();
+        const search =
+            typeof req.query.search === "string" ? req.query.search : "";
+        const locations = await locationService.getLocations(search);
         logger.info("Location list retrieved successfully");
         
         return res.status(200).json({

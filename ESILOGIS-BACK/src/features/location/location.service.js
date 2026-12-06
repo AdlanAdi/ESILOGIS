@@ -1,4 +1,5 @@
 const prisma = require("../../lib/prisma");
+const { resolveSearchIds } = require("../search/search-query");
 
 // Create a new location
 async function createLocation(data) {
@@ -9,9 +10,17 @@ async function createLocation(data) {
     });
 }
 
-// Get all locations
-async function getLocations() {
-    return await prisma.location.findMany();
+// Get all locations, optionally narrowed by an OpenSearch query.
+async function getLocations(search) {
+    const where = {};
+    const term = typeof search === "string" ? search.trim() : "";
+    if (term) {
+        const matchingIds = await resolveSearchIds("location", term, {
+            limit: 2000,
+        });
+        if (matchingIds !== null) where.id = { in: matchingIds };
+    }
+    return await prisma.location.findMany({ where });
 }
 
 // Get a single location by ID

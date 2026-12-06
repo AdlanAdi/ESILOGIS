@@ -13,6 +13,7 @@ const userAccountRoutes = require('./features/userAccount/userAccount.routes');
 const departmentsRoutes = require('./features/departments/departments.routes');
 const filesRoutes = require('./features/files/files.routes');
 const notificationsRoutes = require('./features/notifications/notifications.routes');
+const searchRoutes = require('./features/search/search.routes');
 // Auth routes (at root level)
 router.use('/auth', authRoutes);
 
@@ -27,6 +28,7 @@ apiRouter.use('/userAccounts', userAccountRoutes);
 apiRouter.use('/departments', departmentsRoutes);
 apiRouter.use('/files', filesRoutes);
 apiRouter.use('/notifications', notificationsRoutes);
+apiRouter.use('/search', searchRoutes);
 
 // Mount API router
 router.use('/api', apiRouter);

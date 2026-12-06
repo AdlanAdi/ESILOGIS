@@ -1,0 +1,14 @@
+# OpenSearch configuration with security disabled
+cluster.name: esilogis-cluster
+network.host: 0.0.0.0
+http.port: 9200
+transport.port: 9300
+
+# Disable security plugin
+plugins.security.disabled: true
+
+# Single node discovery
+discovery.type: single-node
+
+# Memory settings (also set via OPENSEARCH_JAVA_OPTS)
+# bootstrap.memory_lock: true

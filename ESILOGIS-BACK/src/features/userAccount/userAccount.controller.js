@@ -1,9 +1,21 @@
 const logger = require("../../utils/logger");
 const prisma = require("../../lib/prisma");
 const { USER_ACCOUNT_SAFE_SELECT } = require("../../lib/selects");
+const { resolveSearchIds } = require("../search/search-query");
 async function getAllUserAccounts(req, res) {
     try {
+        const where = {};
+        const term =
+            typeof req.query.search === "string" ? req.query.search.trim() : "";
+        if (term) {
+            const matchingIds = await resolveSearchIds("user", term, {
+                limit: 2000,
+            });
+            if (matchingIds !== null) where.id = { in: matchingIds };
+        }
+
         const userAccounts = await prisma.userAccount.findMany({
+            where,
             select: USER_ACCOUNT_SAFE_SELECT,
         });
         res.status(200).json({

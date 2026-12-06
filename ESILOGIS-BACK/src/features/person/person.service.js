@@ -6,6 +6,7 @@ const {
     USER_ACCOUNT_SAFE_SELECT,
 } = require("../../lib/selects");
 const bcrypt = require("bcrypt");
+const { resolveSearchIds } = require("../search/search-query");
 
 /**
  * Creates a new technician and optionally a user account for them
@@ -74,15 +75,26 @@ async function createTechnician(personData) {
 }
 
 /**
- * Gets all active technicians
+ * Gets all active technicians, optionally narrowed by an OpenSearch query.
  */
-async function getAllTechnicians() {
+async function getAllTechnicians(search) {
     try {
+        const where = {
+            isTechnician: true,
+            isRetired: false,
+        };
+
+        const term = typeof search === "string" ? search.trim() : "";
+        if (term) {
+            const matchingIds = await resolveSearchIds("person", term, {
+                limit: 2000,
+            });
+            // null => OpenSearch unavailable; keep the full list.
+            if (matchingIds !== null) where.id = { in: matchingIds };
+        }
+
         const technicians = await prisma.person.findMany({
-            where: {
-                isTechnician: true,
-                isRetired: false,
-            },
+            where,
             orderBy: {
                 createdAt: "desc",
             },

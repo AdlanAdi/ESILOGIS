@@ -14,6 +14,7 @@ const {
     sendNotificationToAdmins,
     notifyTechniciansAssigned,
 } = require("../notifications/notifications.service");
+const { resolveSearchIds } = require("../search/search-query");
 
 // ---- List query helpers -------------------------------------------------
 // Whitelists keep user input out of Prisma's where/orderBy structure: a query
@@ -74,6 +75,34 @@ function buildInterventionWhere({ status, priority, search, excludeStatus } = {}
     return where;
 }
 
+// Returns a Prisma-compatible where clause. OpenSearch is authoritative: when
+// it is reachable we filter strictly by the ids it returns (an empty result is
+// a real "no matches"). Only when OpenSearch is unreachable (null) do we fall
+// back to the original text filter, so a stopped search container degrades
+// search quality instead of breaking the page.
+async function buildInterventionWhereWithSearch({ status, priority, search, excludeStatus } = {}) {
+    const baseWhere = buildInterventionWhere({ status, priority, excludeStatus });
+
+    const term = typeof search === "string" ? search.trim() : "";
+    if (!term) return baseWhere;
+
+    const matchingIds = await resolveSearchIds("intervention", term, { limit: 2000 });
+    if (matchingIds !== null) {
+        return {
+            ...baseWhere,
+            id: { in: matchingIds },
+        };
+    }
+
+    // OpenSearch unavailable: fall back to the original text-based filter.
+    baseWhere.OR = [
+        { description: { contains: term, mode: "insensitive" } },
+        { equipment: { inventoryCode: { contains: term, mode: "insensitive" } } },
+        { location: { name: { contains: term, mode: "insensitive" } } },
+    ];
+    return baseWhere;
+}
+
 function buildInterventionOrderBy(sort, dir) {
     const field = INTERVENTION_SORT_FIELDS.has(sort) ? sort : "createdAt";
     return { [field]: dir === "asc" ? "asc" : "desc" };
@@ -99,7 +128,7 @@ async function findInterventionsPage({ where, page, limit, skip, sort, dir }) {
 async function getAllInterventions(query = {}) {
     const where = {
         type: InterventionType.CORRECTIVE,
-        ...buildInterventionWhere(query),
+        ...await buildInterventionWhereWithSearch(query),
     };
 
     return findInterventionsPage({ ...query, where });
@@ -135,7 +164,7 @@ async function getInterventionById(interventionId) {
 async function getPlannedInterventions(query = {}) {
     const where = {
         type: InterventionType.PREVENTIVE,
-        ...buildInterventionWhere(query),
+        ...await buildInterventionWhereWithSearch(query),
     };
 
     return findInterventionsPage({ ...query, where });
@@ -862,7 +891,7 @@ async function getMyAssignedInterventions(userId, query = {}) {
                 personId: person.id,
             },
         },
-        ...buildInterventionWhere(query),
+        ...await buildInterventionWhereWithSearch(query),
     };
 
     return findInterventionsPage({ ...query, where });
@@ -872,7 +901,7 @@ async function getMyAssignedInterventions(userId, query = {}) {
 async function getMyReportedInterventions(userId, query = {}) {
     const where = {
         reportedById: userId,
-        ...buildInterventionWhere(query),
+        ...await buildInterventionWhereWithSearch(query),
     };
 
     return findInterventionsPage({ ...query, where });

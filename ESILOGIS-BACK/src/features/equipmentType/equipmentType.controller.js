@@ -3,7 +3,9 @@ const equipmentService = require("./equipmentType.service");
 //getAllEquipmentTypes
 async function getAllEquipmentTypes(req, res) {
     try {
-        const equipmentTypes = await equipmentService.getAllEquipmentTypes();
+        const search =
+            typeof req.query.search === "string" ? req.query.search : "";
+        const equipmentTypes = await equipmentService.getAllEquipmentTypes(search);
         res.status(200).json({ success: true, data: equipmentTypes });
     } catch (error) {
         res.status(500).json({ success: false, message: error.message });

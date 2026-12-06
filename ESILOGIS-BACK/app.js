@@ -14,6 +14,7 @@ require("./src/config/passport");
 
 // Import routes
 const appRoutes = require("./src/app.routes");
+const searchSyncMiddleware = require("./src/features/search/search-sync.middleware");
 
 // Initialize express app
 const app = express();
@@ -62,6 +63,9 @@ app.use(
 );
 
 app.use(passport.initialize());
+
+// Search index sync middleware (after auth so req.user is available if needed)
+app.use(searchSyncMiddleware);
 
 // API Documentation
 app.use("/api-docs", swaggerUi.serve, swaggerUi.setup(swaggerSpec));

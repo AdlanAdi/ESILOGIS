@@ -1,5 +1,6 @@
 const prisma = require("../../lib/prisma");
 const { EquipmentStatus } = require("@prisma/client");
+const { resolveSearchIds } = require("../search/search-query");
 
 // ---- List query helpers -------------------------------------------------
 const EQUIPMENT_STATUS_VALUES = new Set(Object.values(EquipmentStatus));
@@ -39,6 +40,30 @@ function buildEquipmentWhere({ status, search, typeId, locationId } = {}) {
   }
 
   return where;
+}
+
+async function buildEquipmentWhereWithSearch({ status, search, typeId, locationId } = {}) {
+  const baseWhere = buildEquipmentWhere({ status, typeId, locationId });
+
+  const term = typeof search === "string" ? search.trim() : "";
+  if (!term) return baseWhere;
+
+  // OpenSearch is authoritative; null means it is unreachable and we degrade
+  // to the text filter below.
+  const matchingIds = await resolveSearchIds("equipment", term, { limit: 2000 });
+  if (matchingIds !== null) {
+    return {
+      ...baseWhere,
+      id: { in: matchingIds },
+    };
+  }
+
+  baseWhere.OR = [
+    { inventoryCode: { contains: term, mode: "insensitive" } },
+    { type: { name: { contains: term, mode: "insensitive" } } },
+    { location: { name: { contains: term, mode: "insensitive" } } },
+  ];
+  return baseWhere;
 }
 
 function buildEquipmentOrderBy(sort, dir) {
@@ -91,7 +116,7 @@ async function createEquipment(data) {
 
 // Get all equipment (paginated)
 async function getEquipments(query = {}) {
-  const where = buildEquipmentWhere(query);
+  const where = await buildEquipmentWhereWithSearch(query);
   return findEquipmentPage({ ...query, where });
 }
 

@@ -3,6 +3,7 @@ const departmentsRouter = express.Router();
 const { Role } = require("@prisma/client");
 const prisma = require("../../lib/prisma");
 const logger = require("../../utils/logger");
+const { resolveSearchIds } = require("../search/search-query");
 const {
     restrictTo,
     authenticate,
@@ -10,7 +11,17 @@ const {
 
 departmentsRouter.get('/', authenticate, restrictTo(Role.ADMIN), async (req, res) => {
     try {
-        const departments = await prisma.department.findMany();
+        const where = {};
+        const term =
+            typeof req.query.search === "string" ? req.query.search.trim() : "";
+        if (term) {
+            const matchingIds = await resolveSearchIds("department", term, {
+                limit: 2000,
+            });
+            if (matchingIds !== null) where.id = { in: matchingIds };
+        }
+
+        const departments = await prisma.department.findMany({ where });
         res.status(200).json({
             success: true,
             data: departments,
