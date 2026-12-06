@@ -5,9 +5,13 @@ import DataTable from 'react-data-table-component';
 import { Search, MoreVertical, Loader , X , Check } from 'lucide-react';
 import { createPortal } from "react-dom";
 //save
-export default function EquipmentTypesTable({ onAddEquipmentType, equipmentTypes, setEquipmentTypes }) {
+export default function EquipmentTypesTable({ onAddEquipmentType, equipmentTypes, setEquipmentTypes, search: controlledSearch, onSearchChange }) {
   const [filteredData, setFilteredData] = useState([]);
-  const [search, setSearch] = useState('');
+  // Controlled search means the parent fetched server-side (OpenSearch) results.
+  const isSearchControlled = typeof onSearchChange === 'function';
+  const [localSearch, setLocalSearch] = useState('');
+  const search = isSearchControlled ? (controlledSearch ?? '') : localSearch;
+  const setSearch = isSearchControlled ? onSearchChange : setLocalSearch;
   const [menuOpen, setMenuOpen] = useState(null);
   const [menuPosition, setMenuPosition] = useState({ top: 0, left: 0 });
   const menuButtonRefs = useRef({});
@@ -45,6 +49,12 @@ export default function EquipmentTypesTable({ onAddEquipmentType, equipmentTypes
   }, [filteredData]);
 
   useEffect(() => {
+    if (isSearchControlled) {
+      // The server already narrowed the list via OpenSearch.
+      setFilteredData(equipmentTypes);
+      return;
+    }
+
     const lower = search.toLowerCase();
     setFilteredData(
       equipmentTypes.filter(item => 
@@ -52,7 +62,7 @@ export default function EquipmentTypesTable({ onAddEquipmentType, equipmentTypes
         item.category.toLowerCase().includes(lower)
       )
     );
-  }, [search, equipmentTypes]);
+  }, [search, equipmentTypes, isSearchControlled]);
 
   // Handle edit equipment type
   const handleEdit = (row) => {

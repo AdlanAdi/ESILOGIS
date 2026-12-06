@@ -4,11 +4,15 @@ import DataTable from "react-data-table-component";
 import { Search, MoreVertical, Loader } from "lucide-react";
 import { createPortal } from "react-dom";
 
-export default function UsersTable({ users = [], onViewDetails, onBlockUser, onUnblockUser }) {
+export default function UsersTable({ users = [], onViewDetails, onBlockUser, onUnblockUser, search: controlledSearch, onSearchChange }) {
   const [filteredData, setFilteredData] = useState([]);
   const [selectedRows, setSelectedRows] = useState([]);
   const [loading, setLoading] = useState(false);
-  const [search, setSearch] = useState("");
+  // Controlled search means the parent fetched server-side (OpenSearch) results.
+  const isSearchControlled = typeof onSearchChange === "function";
+  const [localSearch, setLocalSearch] = useState("");
+  const search = isSearchControlled ? (controlledSearch ?? "") : localSearch;
+  const setSearch = isSearchControlled ? onSearchChange : setLocalSearch;
   const [menuOpen, setMenuOpen] = useState(null);
   const [menuPosition, setMenuPosition] = useState({ top: 0, left: 0 });
   const menuButtonRefs = useRef({});
@@ -68,8 +72,9 @@ useEffect(() => {
     filtered = filtered.filter(user => !isUserBlocked(user));
   }
   
-  // Filter by search term
-  if (search) {
+  // Filter by search term (only when the search is handled locally; a
+  // controlled search is already applied by OpenSearch on the server).
+  if (!isSearchControlled && search) {
     filtered = filtered.filter((user) => {
       // Fields to search in
       const searchFields = [
@@ -87,8 +92,9 @@ useEffect(() => {
     });
   }
   
-  // Sort: Active users first, then blocked users
-  filtered.sort((a, b) => {
+  // Sort: Active users first, then blocked users. Copy first so the prop array
+  // is never mutated in place.
+  filtered = [...filtered].sort((a, b) => {
     const aIsBlocked = isUserBlocked(a);
     const bIsBlocked = isUserBlocked(b);
     
@@ -98,7 +104,7 @@ useEffect(() => {
   });
   
   setFilteredData(filtered);
-}, [search, users, viewMode]);
+}, [search, users, viewMode, isSearchControlled]);
 
 // Rest of the component remains the same...
 // Close menu on outside click

@@ -17,12 +17,19 @@ export default function StaffTable({
   // Optional customization props
   addStaffLink = "/admin/add-technical-staff",
   departmentOptions = ["Engineering", "Marketing", "Sales", "HR", "Finance", "Customer Support"],
-  availabilityOptions = ["Available", "Not available", "Desactivated"]
+  availabilityOptions = ["Available", "Not available", "Desactivated"],
+  search: controlledSearch,
+  onSearchChange
 }) {
   const [data, setData] = useState([]);
   const [filteredData, setFilteredData] = useState([]);
   const [selectedRows, setSelectedRows] = useState([]);
-  const [search, setSearch] = useState("");
+  // Controlled search means the parent fetched server-side (OpenSearch)
+  // results; the department/availability dropdowns still filter locally.
+  const isSearchControlled = typeof onSearchChange === "function";
+  const [localSearch, setLocalSearch] = useState("");
+  const search = isSearchControlled ? (controlledSearch ?? "") : localSearch;
+  const setSearch = isSearchControlled ? onSearchChange : setLocalSearch;
   const [filterDepartment, setFilterDepartment] = useState(null);
   const [filterAvailability, setFilterAvailability] = useState(null);
   const [menuOpen, setMenuOpen] = useState(null);
@@ -100,7 +107,9 @@ export default function StaffTable({
       result = result.filter((user) => user.availability === filterAvailability);
     }
 
-    if (search) {
+    // Text search is only applied locally when uncontrolled; a controlled
+    // search is already applied by OpenSearch on the server.
+    if (!isSearchControlled && search) {
       result = result.filter((user) =>
         Object.values(user).some((value) =>
           value !== null && value.toString().toLowerCase().includes(search.toLowerCase())
@@ -109,7 +118,7 @@ export default function StaffTable({
     }
 
     setFilteredData(result);
-  }, [search, filterDepartment, filterAvailability, data]);
+  }, [search, filterDepartment, filterAvailability, data, isSearchControlled]);
 
   // Close dropdowns when clicking outside
   useEffect(() => {

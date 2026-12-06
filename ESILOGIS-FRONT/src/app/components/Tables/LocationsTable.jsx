@@ -10,10 +10,18 @@ export default function LocationsTable({
   locations, 
   onDeleteLocation, 
   onEditLocation,
-  onRefresh // New prop to trigger data refresh from parent
+  onRefresh, // New prop to trigger data refresh from parent
+  search: controlledSearch,
+  onSearchChange
 }) {
   const [filteredData, setFilteredData] = useState([]);
-  const [search, setSearch] = useState('');
+  // When a parent passes onSearchChange the search is server-side (OpenSearch),
+  // so we must not re-filter the returned rows locally. Otherwise fall back to
+  // the original in-browser filtering.
+  const isSearchControlled = typeof onSearchChange === 'function';
+  const [localSearch, setLocalSearch] = useState('');
+  const search = isSearchControlled ? (controlledSearch ?? '') : localSearch;
+  const setSearch = isSearchControlled ? onSearchChange : setLocalSearch;
   const [menuOpen, setMenuOpen] = useState(null);
   const [menuPosition, setMenuPosition] = useState({ top: 0, left: 0 });
   const menuButtonRefs = useRef({});
@@ -64,17 +72,26 @@ export default function LocationsTable({
   }, [filteredData]);
 
   useEffect(() => {
+    const valid = (locations || []).filter(
+      (location) => location && typeof location === 'object' // Ensure location is valid
+    );
+
+    if (isSearchControlled) {
+      // The server already narrowed the list via OpenSearch.
+      setFilteredData(valid);
+      return;
+    }
+
     const lower = search.toLowerCase();
     setFilteredData(
-      locations
-        .filter(location => location && typeof location === 'object') // Ensure location is valid
-        .filter(location => 
+      valid.filter(
+        (location) =>
           location.name && // Check that name exists
           typeof location.name === 'string' && // Make sure name is a string
           location.name.toLowerCase().includes(lower)
-        )
+      )
     );
-  }, [search, locations]);
+  }, [search, locations, isSearchControlled]);
 
   // Handle edit location functionality
   const handleEdit = (row) => {

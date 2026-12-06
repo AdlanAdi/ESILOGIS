@@ -3,7 +3,8 @@ import Side from "@/app/components/sidebar/Sidebar";
 import Nav from "@/app/components/NavBar/Nav";
 import StaffTable from "@/app/components/staff-table/Stafftable"; 
 import arrows from "../../../../../public/Images/arrows.svg";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useCallback } from "react";
+import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import { useRouter } from "next/navigation";
 import Image from "next/image";
 
@@ -14,11 +15,14 @@ export default function AdminTechnicalStaff() {
   const [technicians, setTechnicians] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  // Server-side (OpenSearch) search: debounce before refetching.
+  const [search, setSearch] = useState("");
+  const debouncedSearch = useDebouncedValue(search, 300);
 
   useEffect(() => {
-    // Fetch staff data when component mounts
+    // Fetch staff data on mount and whenever the debounced search changes.
     fetchStaffData();
-  }, []);
+  }, [debouncedSearch]);
 
   // Function to determine if a technician is available based on work schedule
   const calculateAvailability = (workSchedules) => {
@@ -57,11 +61,14 @@ export default function AdminTechnicalStaff() {
     }
   };
 
-  const fetchStaffData = async () => {
+  const fetchStaffData = useCallback(async () => {
     setLoading(true);
     try {
       // Real API call to the backend
-      const response = await fetch('http://localhost:3001/api/technicians', {
+      const query = debouncedSearch.trim()
+        ? `?search=${encodeURIComponent(debouncedSearch.trim())}`
+        : '';
+      const response = await fetch(`http://localhost:3001/api/technicians${query}`, {
         method: 'GET',
         headers: {
           'Content-Type': 'application/json',
@@ -105,7 +112,7 @@ export default function AdminTechnicalStaff() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [debouncedSearch]);
 
 // Handler for changing staff status
 const handleStatusChange = async (ids, status) => {
@@ -233,6 +240,8 @@ const handleStatusChange = async (ids, status) => {
             departmentOptions={departmentOptions}
             availabilityOptions={["Available", "Not available", "Desactivated"]}
             onRefresh={fetchStaffData}
+            search={search}
+            onSearchChange={setSearch}
           />
         </div>
       </div>

@@ -5,6 +5,7 @@ import Nav from "@/app/components/NavBar/Nav";
 import LocationsTable from "@/app/components/Tables/LocationsTable";
 import arrows from "../../../../../public/Images/arrows.svg";
 import { useEffect, useState, useCallback } from "react";
+import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import Image from "next/image";
 import { Loader, AlertCircle, CheckCircle, XCircle, InfoIcon } from "lucide-react";
 
@@ -15,6 +16,9 @@ export default function LocationsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [refreshTrigger, setRefreshTrigger] = useState(0);
+  // Server-side (OpenSearch) search: debounce before refetching.
+  const [search, setSearch] = useState("");
+  const debouncedSearch = useDebouncedValue(search, 300);
   // Add toast state
   const [toast, setToast] = useState({ visible: false, message: "", type: "success" });
 
@@ -32,7 +36,10 @@ export default function LocationsPage() {
     setError(null);
     
     try {
-      const response = await fetch('http://localhost:3001/api/location', {
+      const query = debouncedSearch.trim()
+        ? `?search=${encodeURIComponent(debouncedSearch.trim())}`
+        : '';
+      const response = await fetch(`http://localhost:3001/api/location${query}`, {
         method: 'GET',
         headers: {
           'Content-Type': 'application/json',
@@ -59,7 +66,7 @@ export default function LocationsPage() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [debouncedSearch]);
   
   // Initial fetch and refresh when refreshTrigger changes
   useEffect(() => {
@@ -235,6 +242,8 @@ export default function LocationsPage() {
               onEditLocation={handleEditLocation}
               onRefresh={fetchLocations} // Pass the refresh function to the table
               isLoading={loading} // Pass loading state to table
+              search={search}
+              onSearchChange={setSearch}
             />
           </div>
         )}

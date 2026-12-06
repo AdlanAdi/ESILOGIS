@@ -9,10 +9,16 @@ export default function DepartmentsTable({
   onAddDepartment, 
   departments, 
   onDeleteDepartment, 
-  onEditDepartment 
+  onEditDepartment,
+  search: controlledSearch,
+  onSearchChange
 }) {
   const [filteredData, setFilteredData] = useState([]);
-  const [search, setSearch] = useState('');
+  // Controlled search means the parent fetched server-side (OpenSearch) results.
+  const isSearchControlled = typeof onSearchChange === 'function';
+  const [localSearch, setLocalSearch] = useState('');
+  const search = isSearchControlled ? (controlledSearch ?? '') : localSearch;
+  const setSearch = isSearchControlled ? onSearchChange : setLocalSearch;
   const [menuOpen, setMenuOpen] = useState(null);
   const [menuPosition, setMenuPosition] = useState({ top: 0, left: 0 });
   const menuButtonRefs = useRef({});
@@ -51,17 +57,25 @@ export default function DepartmentsTable({
   }, [filteredData]);
 
   useEffect(() => {
+    const valid = (departments || []).filter(
+      (department) => department && typeof department === 'object' // Ensure department is valid
+    );
+
+    if (isSearchControlled) {
+      setFilteredData(valid);
+      return;
+    }
+
     const lower = search.toLowerCase();
     setFilteredData(
-      departments
-        .filter(department => department && typeof department === 'object') // Ensure department is valid
-        .filter(department => 
+      valid.filter(
+        (department) =>
           department.name && // Check that name exists
           typeof department.name === 'string' && // Make sure name is a string
           department.name.toLowerCase().includes(lower)
-        )
+      )
     );
-  }, [search, departments]);
+  }, [search, departments, isSearchControlled]);
 
   // Handle edit department functionality
   const handleEdit = (row) => {

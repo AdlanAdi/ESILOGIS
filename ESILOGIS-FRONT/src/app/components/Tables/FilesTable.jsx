@@ -19,12 +19,18 @@ export default function FilesTable({
   // UI customization
   addButtonText = "+ Add File",
   mobileAddButtonText = "+ Add",
-  showMobileView = true
+  showMobileView = true,
+  search: controlledSearch,
+  onSearchChange
 }) {
   const [data, setData] = useState([]);
   const [filteredData, setFilteredData] = useState([]);
   const [selectedRows, setSelectedRows] = useState([]);
-  const [search, setSearch] = useState("");
+  // Controlled search means the parent fetched server-side (OpenSearch) results.
+  const isSearchControlled = typeof onSearchChange === "function";
+  const [localSearch, setLocalSearch] = useState("");
+  const search = isSearchControlled ? (controlledSearch ?? "") : localSearch;
+  const setSearch = isSearchControlled ? onSearchChange : setLocalSearch;
   const [menuOpen, setMenuOpen] = useState(null);
   const [menuPosition, setMenuPosition] = useState({ top: 0, left: 0 });
   const menuButtonRefs = useRef({});
@@ -91,7 +97,9 @@ export default function FilesTable({
   useEffect(() => {
     let filtered = data;
 
-    if (search) {
+    // Text search is only applied locally when uncontrolled; a controlled
+    // search is already applied by OpenSearch on the server.
+    if (!isSearchControlled && search) {
       const lower = search.toLowerCase();
       filtered = filtered.filter(f =>
         f.fileName.toLowerCase().includes(lower) ||
@@ -107,7 +115,7 @@ export default function FilesTable({
     }
 
     setFilteredData(filtered);
-  }, [search, selectedDate, data]);
+  }, [search, selectedDate, data, isSearchControlled]);
 
   // Close menu on outside click
   useEffect(() => {

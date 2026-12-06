@@ -4,6 +4,7 @@ import Nav from "@/app/components/NavBar/Nav";
 import UsersTable from "@/app/components/users-table/userstable";
 import arrows from "../../../../../public/Images/arrows.svg";
 import { useEffect, useState, useCallback } from "react";
+import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import Image from "next/image";
 import UserDetailsPopup from "@/app/components/popups/UserDetailsPopup";
 import { Loader, AlertCircle } from "lucide-react";
@@ -18,6 +19,9 @@ export default function Users() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [refreshTrigger, setRefreshTrigger] = useState(0);
+  // Server-side (OpenSearch) search: debounce before refetching.
+  const [search, setSearch] = useState("");
+  const debouncedSearch = useDebouncedValue(search, 300);
 
   // Handler for showing user details
   const handleShowUserDetails = (user) => {
@@ -36,7 +40,10 @@ export default function Users() {
     setError(null);
     
     try {
-      const response = await fetch('http://localhost:3001/api/userAccounts', {
+      const query = debouncedSearch.trim()
+        ? `?search=${encodeURIComponent(debouncedSearch.trim())}`
+        : '';
+      const response = await fetch(`http://localhost:3001/api/userAccounts${query}`, {
         method: 'GET',
         headers: {
           'Content-Type': 'application/json',
@@ -62,7 +69,7 @@ export default function Users() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [debouncedSearch]);
 
   // Initial fetch and refresh mechanism
   useEffect(() => {
@@ -187,7 +194,7 @@ export default function Users() {
         </div>
 
         <div className="">
-          {loading ? (
+          {loading && users.length === 0 ? (
             <div className="flex justify-center items-center h-64">
               <Loader className="h-8 w-8 text-[#0060B4] animate-spin" />
             </div>
@@ -205,6 +212,8 @@ export default function Users() {
               onViewDetails={handleShowUserDetails}
               onBlockUser={handleBlockUser}
               onUnblockUser={handleUnblockUser}
+              search={search}
+              onSearchChange={setSearch}
             />
           )}
         </div>

@@ -5,6 +5,7 @@ import Nav from "@/app/components/NavBar/Nav";
 import DepartmentsTable from "@/app/components/Tables/DepartmentsTable";
 import arrows from "../../../../../public/Images/arrows.svg";
 import { useEffect, useState, useCallback } from "react";
+import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import Image from "next/image";
 import { Loader, AlertCircle, CheckCircle, XCircle, InfoIcon } from "lucide-react";
 
@@ -15,6 +16,9 @@ export default function DepartmentsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [refreshTrigger, setRefreshTrigger] = useState(0);
+  // Server-side (OpenSearch) search: debounce before refetching.
+  const [search, setSearch] = useState("");
+  const debouncedSearch = useDebouncedValue(search, 300);
   // Add toast state
   const [toast, setToast] = useState({ visible: false, message: "", type: "success" });
 
@@ -32,7 +36,10 @@ export default function DepartmentsPage() {
     setError(null);
     
     try {
-      const response = await fetch('http://localhost:3001/api/departments', {
+      const query = debouncedSearch.trim()
+        ? `?search=${encodeURIComponent(debouncedSearch.trim())}`
+        : '';
+      const response = await fetch(`http://localhost:3001/api/departments${query}`, {
         method: 'GET',
         headers: {
           'Content-Type': 'application/json',
@@ -59,7 +66,7 @@ export default function DepartmentsPage() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [debouncedSearch]);
   
   // Initial fetch
   useEffect(() => {
@@ -214,7 +221,7 @@ export default function DepartmentsPage() {
           </h1>
         </div>
 
-        {loading ? (
+        {loading && departments.length === 0 ? (
           <div className="flex justify-center items-center h-64">
             <Loader className="h-8 w-8 text-[#0060B4] animate-spin" />
           </div>
@@ -233,6 +240,8 @@ export default function DepartmentsPage() {
               onAddDepartment={() => setShowAddDepartmentPopup(true)}
               onDeleteDepartment={handleDeleteDepartment}
               onEditDepartment={handleEditDepartment}
+              search={search}
+              onSearchChange={setSearch}
             />
           </div>
         )}

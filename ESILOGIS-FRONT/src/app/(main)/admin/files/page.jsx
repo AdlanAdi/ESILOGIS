@@ -4,7 +4,8 @@ import Side from "@/app/components/sidebar/Sidebar";
 import Nav from "@/app/components/NavBar/Nav";
 import FilesTable from "@/app/components/Tables/FilesTable";
 import arrows from "../../../../../public/Images/arrows.svg";
-import { useEffect, useState, useRef } from "react";
+import { useEffect, useState, useRef, useCallback } from "react";
+import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { X, Download, Loader } from 'lucide-react';
@@ -19,9 +20,12 @@ export default function FilesPage() {
   const [error, setError] = useState(null);
   const [viewingFile, setViewingFile] = useState(null);
   const [viewerLoading, setViewerLoading] = useState(false);
+  // Server-side (OpenSearch) search: debounce before refetching.
+  const [search, setSearch] = useState("");
+  const debouncedSearch = useDebouncedValue(search, 300);
 
   // Helper function to get the token and handle auth errors
-  const getToken = () => {
+  const getToken = useCallback(() => {
     const token = sessionStorage.getItem('token');
     if (!token) {
       alert('Your session has expired. Please login again.');
@@ -29,64 +33,67 @@ export default function FilesPage() {
       return null;
     }
     return token;
-  };
-
-  // Fetch files from backend API
-  useEffect(() => {
-    const fetchFiles = async () => {
-      setLoading(true);
-      setError(null);
-      
-      try {
-        const token = getToken();
-        if (!token) return;
-
-        const response = await fetch('http://localhost:3001/api/files/documents', {
-          method: 'GET',
-          headers: {
-            'Content-Type': 'application/json',
-            'Authorization': `Bearer ${token}`
-          }
-        });
-
-        if (!response.ok) {
-          if (response.status === 401) {
-            alert('Your session has expired. Please login again.');
-            setTimeout(() => router.push('/login'), 1500);
-            return;
-          }
-          throw new Error(`Error: ${response.status} ${response.statusText}`);
-        }
-
-        const data = await response.json();
-        
-        // Handle different response formats (direct array or within data property)
-        const filesData = Array.isArray(data) ? data : 
-                         (data && Array.isArray(data.data)) ? data.data : [];
-        
-        // Format the data to match the component's expected structure
-        const formattedFiles = filesData.map(file => ({
-          id: file.id,
-          fileName: file.filename || file.originalName || file.name,
-          lastUpdated: formatDate(file.uploadedAt || file.updatedAt),
-          size: formatFileSize(file.size),
-          date: formatISODate(file.uploadedAt || file.createdAt),
-          mimeType: file.mimetype,
-          url: file.path,
-          originalData: file
-        }));
-        
-        setFiles(formattedFiles);
-      } catch (err) {
-        console.error("Error fetching files:", err);
-        setError(err.message || 'Failed to load files');
-      } finally {
-        setLoading(false);
-      }
-    };
-    
-    fetchFiles();
   }, [router]);
+
+  // Fetch files from backend API (server-side OpenSearch search).
+  const fetchFiles = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+
+    try {
+      const token = getToken();
+      if (!token) return;
+
+      const query = debouncedSearch.trim()
+        ? `?search=${encodeURIComponent(debouncedSearch.trim())}`
+        : '';
+      const response = await fetch(`http://localhost:3001/api/files/documents${query}`, {
+        method: 'GET',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`
+        }
+      });
+
+      if (!response.ok) {
+        if (response.status === 401) {
+          alert('Your session has expired. Please login again.');
+          setTimeout(() => router.push('/login'), 1500);
+          return;
+        }
+        throw new Error(`Error: ${response.status} ${response.statusText}`);
+      }
+
+      const data = await response.json();
+
+      // Handle different response formats (direct array or within data property)
+      const filesData = Array.isArray(data) ? data :
+                       (data && Array.isArray(data.data)) ? data.data : [];
+
+      // Format the data to match the component's expected structure
+      const formattedFiles = filesData.map(file => ({
+        id: file.id,
+        fileName: file.filename || file.originalName || file.name,
+        lastUpdated: formatDate(file.uploadedAt || file.updatedAt),
+        size: formatFileSize(file.size),
+        date: formatISODate(file.uploadedAt || file.createdAt),
+        mimeType: file.mimetype,
+        url: file.path,
+        originalData: file
+      }));
+
+      setFiles(formattedFiles);
+    } catch (err) {
+      console.error("Error fetching files:", err);
+      setError(err.message || 'Failed to load files');
+    } finally {
+      setLoading(false);
+    }
+  }, [getToken, debouncedSearch, router]);
+
+  useEffect(() => {
+    fetchFiles();
+  }, [fetchFiles]);
 
   // Helper function to format dates
   const formatDate = (dateString) => {
@@ -377,6 +384,8 @@ export default function FilesPage() {
               onAddFile={handleAddFile}
               onScanClick={handleShowAddFilePopup}
               onViewFile={handleViewFile}
+              search={search}
+              onSearchChange={setSearch}
             />
           </div>
         </div>

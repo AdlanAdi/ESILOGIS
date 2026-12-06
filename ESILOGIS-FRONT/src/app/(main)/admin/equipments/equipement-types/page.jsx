@@ -5,6 +5,7 @@ import Nav from "@/app/components/NavBar/Nav";
 import EquipmentTypesTable from "@/app/components/Tables/EquipementsType";
 import arrows from "../../../../../../public/Images/arrows.svg";
 import { useEffect, useState, useCallback } from "react";
+import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import Image from "next/image";
 import { Loader, AlertCircle, X, CheckCircle } from "lucide-react";
 import { useRouter } from "next/navigation";
@@ -42,6 +43,9 @@ export default function EquipmentTypesPage() {
   const [error, setError] = useState(null);
   const [toast, setToast] = useState({ visible: false, message: '', type: '' });
   const [user, setUser] = useState({ firstName: '', lastName: '', email: '', role: '' });
+  // Server-side (OpenSearch) search: debounce before refetching.
+  const [search, setSearch] = useState("");
+  const debouncedSearch = useDebouncedValue(search, 300);
 
   // Toast notification helper
   const showToast = useCallback((message, type = 'success') => {
@@ -86,7 +90,10 @@ export default function EquipmentTypesPage() {
         throw new Error('Authentication required. Please log in.');
       }
       
-      const response = await fetch(API_URL, {
+      const query = debouncedSearch.trim()
+        ? `?search=${encodeURIComponent(debouncedSearch.trim())}`
+        : '';
+      const response = await fetch(`${API_URL}${query}`, {
         method: 'GET',
         headers: {
           'Content-Type': 'application/json',
@@ -117,7 +124,7 @@ export default function EquipmentTypesPage() {
     } finally {
       setLoading(false);
     }
-  }, [showToast]);
+  }, [showToast, debouncedSearch]);
 
   // Initial fetch after component mounts
   useEffect(() => {
@@ -210,7 +217,7 @@ export default function EquipmentTypesPage() {
         </div>
 
         <div className="max-h-[calc(100vh-180px)] overflow-y-auto">
-          {loading ? (
+          {loading && equipmentTypes.length === 0 ? (
             <div className="flex flex-col justify-center items-center h-64">
               <Loader className="h-10 w-10 text-[#0060B4] animate-spin mb-4" />
               <p className="text-gray-600">Loading equipment types...</p>
@@ -227,7 +234,7 @@ export default function EquipmentTypesPage() {
                 Try Again
               </button>
             </div>
-          ) : equipmentTypes.length === 0 ? (
+          ) : equipmentTypes.length === 0 && !search.trim() ? (
             <div className="flex flex-col justify-center items-center h-64 text-center">
               <p className="text-gray-600 mb-4">No equipment types found.</p>
               <button 
@@ -243,6 +250,8 @@ export default function EquipmentTypesPage() {
               setEquipmentTypes={setEquipmentTypes}
               onAddEquipmentType={() => setShowAddTypePopup(true)}
               onRefresh={fetchEquipmentTypes}
+              search={search}
+              onSearchChange={setSearch}
             />
           )}
         </div>
