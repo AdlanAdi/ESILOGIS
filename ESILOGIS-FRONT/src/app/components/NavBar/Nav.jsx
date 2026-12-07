@@ -16,10 +16,12 @@ import Openpane from "../../../../public/Images/Open Pane.svg";
 import Link from "next/link"; 
 import settings from "../../../../public/Images/settings.svg";
 import { useRouter } from "next/navigation";
+import { useUnreadNotifications } from "@/hooks/useUnreadNotifications";
 
 export default function Nav({email,role}) {
   const [isOpen, setIsOpen] = useState(false);
   const [isSidebarFullyOpen, setIsSidebarFullyOpen] = useState(false);
+  const unreadNotifications = useUnreadNotifications();
   
   // Normalize role for consistent comparison
   const normalizedRole = role?.toUpperCase();
@@ -159,7 +161,7 @@ export default function Nav({email,role}) {
           {normalizedRole === "ADMIN" || normalizedRole === "TECHNICIAN" ? (
             <motion.div
               whileTap={{ scale: 0.85 }}
-              className={`flex items-center justify-center p-1 rounded-full ${bellActive ? 'bg-[#444444]' : 'hover:bg-[#333333]'} transition-colors duration-150`}
+              className={`relative flex items-center justify-center p-1 rounded-full ${bellActive ? 'bg-[#444444]' : 'hover:bg-[#333333]'} transition-colors duration-150`}
             > 
               <Link href={`${normalizedRole === "ADMIN" ? "/admin/notifications" : "/technician/notifications"}`}> 
                 <Bell 
@@ -168,6 +170,14 @@ export default function Nav({email,role}) {
                   className="cursor-pointer text-white"
                 />
               </Link>
+              {unreadNotifications > 0 && (
+                <span
+                  className="pointer-events-none absolute -top-1.5 -right-1.5 z-10 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#EA8B00] px-1 text-[10px] font-semibold leading-none text-white"
+                  aria-label={`${unreadNotifications} unread notifications`}
+                >
+                  {unreadNotifications > 99 ? "99+" : unreadNotifications}
+                </span>
+              )}
             </motion.div>
           ) : null}
           

@@ -20,8 +20,10 @@ import PiechartO from "../../../../public/Images/Pie Chart 01 Orange.svg";
 import UserProfileO from "../../../../public/Images/User Profile Orange.svg";
 import  Settings  from "../../../../public/Images/settings.svg"
 import  SettingsO  from "../../../../public/Images/settings orange.svg" 
+import { useUnreadNotifications } from "@/hooks/useUnreadNotifications";
 
 export default function Side({ email , role }) {
+  const unreadNotifications = useUnreadNotifications();
   const [isOpen, setIsOpen] = useState(false);
   const [isSidebarFullyOpen, setIsSidebarFullyOpen] = useState(false);
   const [hoveredIndex, setHoveredIndex] = useState(null);
@@ -187,6 +189,14 @@ export default function Side({ email , role }) {
                   alt=""
                   className={`absolute inset-0 w-full h-full transition-opacity duration-200 ${hoveredIndex === index ? "opacity-100" : "opacity-0"}`}
                 />
+                {unreadNotifications > 0 && item.href?.includes("notifications") && (
+                  <span
+                    className="absolute -top-1.5 -right-2 z-10 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#EA8B00] px-1 text-[10px] font-semibold leading-none text-white"
+                    aria-label={`${unreadNotifications} unread notifications`}
+                  >
+                    {unreadNotifications > 99 ? "99+" : unreadNotifications}
+                  </span>
+                )}
               </div>
               {isSidebarFullyOpen && (
                 <p

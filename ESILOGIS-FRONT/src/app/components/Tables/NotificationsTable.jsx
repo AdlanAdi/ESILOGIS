@@ -62,6 +62,7 @@ export default function NotificationsTable({
         try {
             await api.patch(`/api/notifications/${row.id}/read`);
             table.refetch();
+            window.dispatchEvent(new Event("notifications:changed"));
         } catch (error) {
             setMessage({ type: "error", text: error.message });
         } finally {
@@ -79,6 +80,7 @@ export default function NotificationsTable({
                 text: result?.message ?? "All notifications marked as read.",
             });
             table.refetch();
+            window.dispatchEvent(new Event("notifications:changed"));
         } catch (error) {
             setMessage({ type: "error", text: error.message });
         } finally {
