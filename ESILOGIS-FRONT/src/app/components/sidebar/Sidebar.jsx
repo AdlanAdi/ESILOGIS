@@ -9,7 +9,6 @@ import { useRouter } from "next/navigation";
 import esilogislogo2 from "../../../../public/Images/esilogisLogo2.svg";
 import Bell from "../../../../public/Images/Bell 02.svg";
 import File from "../../../../public/Images/file.svg";
-import Codepen from "../../../../public/Images/Codepen.svg";
 import Piechart from "../../../../public/Images/Pie Chart 01.svg";
 import UserProfile from "../../../../public/Images/User Profile Group.svg";
 import accountCircle from "../../../../public/Images/account_circle.svg"
@@ -17,13 +16,10 @@ import AlertOcta from "../../../../public/Images/Alert octagon.svg";
 import workorderorange from "../../../../public/Images/work order orange.svg";
 import BellO from "../../../../public/Images/Bell 3 Orange.svg"; 
 import FileO from "../../../../public/Images/FileOrange.svg";
-import CodepenO from "../../../../public/Images/CodepenOrange.svg";
 import PiechartO from "../../../../public/Images/Pie Chart 01 Orange.svg";
 import UserProfileO from "../../../../public/Images/User Profile Orange.svg";
-import Translation from "../../../../public/Images/Translation.svg"; 
 import  Settings  from "../../../../public/Images/settings.svg"
 import  SettingsO  from "../../../../public/Images/settings orange.svg" 
-import { icons } from "lucide-react";
 
 export default function Side({ email , role }) {
   const [isOpen, setIsOpen] = useState(false);
@@ -212,7 +208,7 @@ export default function Side({ email , role }) {
                     {item.submenu.map((subItem, subIndex) => (
                       <Link href={subItem.href} 
                         key={subIndex}
-                        className="sidebar-submenu-link py-0 text-[clamp(0.625rem,1.65vh,0.8125rem)] leading-tight text-white font-oxanium font-extralight opacity-80 hover:text-[#EA8B00] transition-colors duration-200"
+                        className="sidebar-submenu-link py-0 text-[clamp(0.625rem,1.65vh,0.8125rem)] leading-[1.6] text-white font-oxanium font-extralight opacity-80 hover:text-[#EA8B00] transition-colors duration-200"
                       >
                         {subItem.text}
                       </Link>
