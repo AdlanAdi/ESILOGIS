@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useRef } from "react";
-import { motion, useAnimationControls, AnimatePresence, hover } from "framer-motion";
+import { motion, AnimatePresence } from "framer-motion";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation"; 
@@ -24,6 +24,7 @@ import Translation from "../../../../public/Images/Translation.svg";
 import  Settings  from "../../../../public/Images/settings.svg"
 import  SettingsO  from "../../../../public/Images/settings orange.svg" 
 import { icons } from "lucide-react";
+
 export default function Side({ email , role }) {
   const [isOpen, setIsOpen] = useState(false);
   const [isSidebarFullyOpen, setIsSidebarFullyOpen] = useState(false);
@@ -31,7 +32,6 @@ export default function Side({ email , role }) {
   const [windowWidth, setWindowWidth] = useState(() =>
     typeof window !== "undefined" ? window.innerWidth : 1024
   );
-  const controls = useAnimationControls();
   const router = useRouter();
   
   // Create refs for each menu item
@@ -63,14 +63,11 @@ export default function Side({ email , role }) {
     return () => window.removeEventListener('resize', handleResize);
   }, []);
 
+  // Hide the labels/submenus as soon as the pointer leaves; the rail itself
+  // eases back to its collapsed width through the CSS transition below.
   useEffect(() => {
-    if (isOpen) {
-      controls.start({ width: getOpenWidth() }).then(() => setIsSidebarFullyOpen(true));
-    } else {
-      setIsSidebarFullyOpen(false);
-      controls.start({ width: getClosedWidth() });
-    }
-  }, [isOpen, controls, windowWidth]);
+    if (!isOpen) setIsSidebarFullyOpen(false);
+  }, [isOpen]);
 
   const handleItemHover = (index) => {
     setHoveredIndex(index);
@@ -140,12 +137,16 @@ export default function Side({ email , role }) {
   }] : []),
 ];
   return (
-    <motion.nav
-      className="absolute flex flex-col rounded-2xl h-[calc(100vh-8px)] bg-black z-50"
+    <nav
+      className="app-sidebar-rail absolute flex flex-col rounded-2xl h-[calc(100vh-8px)] bg-black z-50"
       role="navigation"
-      initial={{ width: getClosedWidth() }}
-      animate={controls}
-      transition={{ duration: 0.3 }}
+      data-open={isOpen ? "true" : "false"}
+      style={{ width: isOpen ? getOpenWidth() : getClosedWidth() }}
+      onTransitionEnd={(event) => {
+        if (event.target === event.currentTarget && event.propertyName === "width" && isOpen) {
+          setIsSidebarFullyOpen(true);
+        }
+      }}
       onMouseEnter={() => setIsOpen(true)}
       onMouseLeave={() => setIsOpen(false)}
     >
@@ -156,11 +157,9 @@ export default function Side({ email , role }) {
       
       {/* Divider */}
       <div className="w-full flex flex-col items-center justify-center">
-        <motion.div
-          className="h-[2px] bg-white"
-          initial={{ width: "60%" }}
-          animate={{ width: isOpen ? "80%" : "60%" }}
-          transition={{ duration: 0.3 }}
+        <div
+          className="sidebar-divider h-[2px] bg-white"
+          data-open={isOpen ? "true" : "false"}
         />
       </div>
       
@@ -176,48 +175,52 @@ export default function Side({ email , role }) {
           >
             <Link href={item.href} className="sidebar-nav-link flex items-center gap-2 sm:gap-3 md:gap-4 py-[clamp(0.75rem,2.6vh,1.5rem)] pl-4 sm:pl-6 md:pl-8">
               <div className="relative ml-2 sm:ml-3 md:ml-4 w-[20px] h-[20px] sm:w-[22px] sm:h-[22px] md:w-[25px] md:h-[25px]">
-                {/* Show regular icon when not hovered */}
-                {hoveredIndex !== index && (
-                  <Image src={item.icon} width={25} height={25} alt="" className="w-full h-full" />
-                )}
-                {/* Show orange icon when hovered */}
-                {hoveredIndex === index && (
-                  <Image src={item.hover} width={25} height={25} alt="" className="w-full h-full" />
-                )}
+                {/* Render both icons and cross-fade so the first hover does not
+                    flash while the orange icon is still being loaded. */}
+                <Image
+                  src={item.icon}
+                  width={25}
+                  height={25}
+                  alt=""
+                  className={`w-full h-full transition-opacity duration-200 ${hoveredIndex === index ? "opacity-0" : "opacity-100"}`}
+                />
+                <Image
+                  src={item.hover}
+                  width={25}
+                  height={25}
+                  alt=""
+                  className={`absolute inset-0 w-full h-full transition-opacity duration-200 ${hoveredIndex === index ? "opacity-100" : "opacity-0"}`}
+                />
               </div>
-              {isOpen && isSidebarFullyOpen && (
-                <motion.p
-                  initial={{ opacity: 0, x: -20 }}
-                  animate={{ opacity: 1, x: 0 }}
-                  exit={{ opacity: 0, x: -20 }}
-                  transition={{ duration: 0.1 }}
-                  className={`whitespace-nowrap font-oxanium font-semibold text-xs sm:text-sm md:text-base ${hoveredIndex === index ? "text-[#EA8B00]" : "text-white"}`}
+              {isSidebarFullyOpen && (
+                <p
+                  className={`sidebar-label whitespace-nowrap font-oxanium font-semibold text-xs sm:text-sm md:text-base transition-colors duration-200 ${hoveredIndex === index ? "text-[#EA8B00]" : "text-white"}`}
                 >
                   {item.text}
-                </motion.p>
+                </p>
               )}
             </Link>
             
-            <AnimatePresence>
-              {hoveredIndex === index && isOpen && item.submenu.length > 0 && (
-                <motion.div
-                  initial={{ opacity: 0, y: -5 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -5 }}
-                  transition={{ duration: 0.2 }}
-                  className="flex flex-col mt-1 pb-1 w-full pl-12 sm:pl-16 md:pl-[90px] pr-2"
-                >
-                  {item.submenu.map((subItem, subIndex) => (
-                    <Link href={subItem.href} 
-                      key={subIndex}
-                      className="sidebar-submenu-link py-0 text-[clamp(0.625rem,1.65vh,0.8125rem)] leading-tight text-white font-oxanium font-extralight opacity-80 hover:text-[#EA8B00] transition-colors duration-200"
-                    >
-                      {subItem.text}
-                    </Link>
-                  ))}
-                </motion.div>
-              )}
-            </AnimatePresence>
+            {item.submenu.length > 0 && (
+              <div
+                className="sidebar-submenu w-full"
+                data-shown={hoveredIndex === index && isSidebarFullyOpen ? "true" : "false"}
+                aria-hidden={!(hoveredIndex === index && isSidebarFullyOpen)}
+              >
+                <div className="sidebar-submenu-inner">
+                  <div className="flex flex-col mt-1 pb-1 w-full pl-12 sm:pl-16 md:pl-[90px] pr-2">
+                    {item.submenu.map((subItem, subIndex) => (
+                      <Link href={subItem.href} 
+                        key={subIndex}
+                        className="sidebar-submenu-link py-0 text-[clamp(0.625rem,1.65vh,0.8125rem)] leading-tight text-white font-oxanium font-extralight opacity-80 hover:text-[#EA8B00] transition-colors duration-200"
+                      >
+                        {subItem.text}
+                      </Link>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            )}
           </motion.li>
         ))}
       </ul>
@@ -227,9 +230,11 @@ export default function Side({ email , role }) {
        <div className="w-full h-12 flex flex-row items-center ">
   <Image src={accountCircle} alt="Profile Icon" width={40} height={40} className="ml-2 sm:ml-2.5 md:ml-[13px] w-8 h-8 sm:w-10 sm:h-10 md:w-12 md:h-12" /> 
   <div className="w-full h-full flex flex-col justify-start  "> 
-  {isOpen && ( 
+  {isSidebarFullyOpen && ( 
     <>
-      <h1 className="text-white text-[10px] sm:text-[12px] md:text-[13px] font-outfit whitespace-nowrap ml-0.5 ">
+      <h1
+        className="sidebar-profile-label text-white text-[10px] sm:text-[12px] md:text-[13px] font-outfit whitespace-nowrap ml-0.5 "
+      >
         {email}
         <br />
         <span className="font-extralight opacity-55 text-[8px] sm:text-[10px] md:text-[13px]">{role}</span>
@@ -256,6 +261,6 @@ export default function Side({ email , role }) {
 </div>
      
       </div>
-    </motion.nav>
+    </nav>
   );
 }
