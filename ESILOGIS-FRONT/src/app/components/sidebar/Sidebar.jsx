@@ -36,8 +36,6 @@ export default function Side({ email , role }) {
   
   // Create refs for each menu item
   const itemRefs = useRef([]);
-  const submenuRefs = useRef([]);
-  const baseHeight = 60; // Base height for menu items - reduced from 80
 
   // Calculate responsive sidebar widths based on screen size
   const getClosedWidth = () => {
@@ -47,8 +45,9 @@ export default function Side({ email , role }) {
 
   const getOpenWidth = () => {
     if (windowWidth < 640) return "180px";  // mobile
-    if (windowWidth < 1024) return "220px"; // tablet
-    return "250px"; // desktop
+    // Keep the expanded rail wide enough for the longest submenu label
+    // ("Preventive Interventions") on tablets as well as desktops.
+    return "250px";
   };
 
   // Update window width on resize
@@ -84,23 +83,6 @@ export default function Side({ email , role }) {
   };
 
   
-
-  // Calculate the expanded height for a menu item based on its submenu
-  const getExpandedHeight = (index, item) => {
-    // If not hovered or submenu is empty, return base height
-    if (hoveredIndex !== index || !item.submenu || item.submenu.length === 0) {
-      return baseHeight;
-    }
-    
-    // If hovered but submenu ref doesn't exist yet, use a default expanded height
-    if (!submenuRefs.current[index]) {
-      return baseHeight + 40;
-    }
-    
-    // Return base height plus submenu height
-    const submenuHeight = submenuRefs.current[index].scrollHeight;
-    return baseHeight + submenuHeight;
-  };
 
   const navItems = [
   { 
@@ -168,7 +150,7 @@ export default function Side({ email , role }) {
       onMouseLeave={() => setIsOpen(false)}
     >
       {/* Logo */}
-      <div className="p-5 pt-10 w-full flex items-center justify-center">
+      <div className="p-5 pt-[clamp(1rem,4vh,2.5rem)] w-full flex items-center justify-center">
         <Image src={esilogislogo2} alt="Esilogis Logo" className="ml-1 max-w-full h-auto" />
       </div>
       
@@ -183,21 +165,16 @@ export default function Side({ email , role }) {
       </div>
       
       {/* Navigation Items */}
-      <ul className="w-full h-8/12 flex flex-col">
+      <ul className="w-full flex-1 min-h-0 overflow-hidden flex flex-col">
         {navItems.map((item, index) => (
           <motion.li
             key={index}
             ref={el => itemRefs.current[index] = el}
-            className="w-full p-4 sm:p-6 md:p-9 pl-4 sm:pl-6 md:pl-8 relative group"
+            className="w-full relative group shrink-0"
             onMouseEnter={() => handleItemHover(index)}
             onMouseLeave={() => setHoveredIndex(null)}
-            animate={{ 
-              height: getExpandedHeight(index, item)
-            }}
-            transition={{ duration: 0.3 }}
-            style={{ overflow: hoveredIndex === index && item.submenu.length > 0 ? "visible" : "hidden" }}
           >
-            <Link href={item.href} className="flex items-center gap-2 sm:gap-3 md:gap-4">
+            <Link href={item.href} className="sidebar-nav-link flex items-center gap-2 sm:gap-3 md:gap-4 py-[clamp(0.75rem,2.6vh,1.5rem)] pl-4 sm:pl-6 md:pl-8">
               <div className="relative ml-2 sm:ml-3 md:ml-4 w-[20px] h-[20px] sm:w-[22px] sm:h-[22px] md:w-[25px] md:h-[25px]">
                 {/* Show regular icon when not hovered */}
                 {hoveredIndex !== index && (
@@ -224,17 +201,16 @@ export default function Side({ email , role }) {
             <AnimatePresence>
               {hoveredIndex === index && isOpen && item.submenu.length > 0 && (
                 <motion.div
-                  ref={el => submenuRefs.current[index] = el}
                   initial={{ opacity: 0, y: -5 }}
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0, y: -5 }}
                   transition={{ duration: 0.2 }}
-                  className="flex flex-col mt-1 absolute left-0 w-full pl-12 sm:pl-16 md:pl-[90px]"
+                  className="flex flex-col mt-1 pb-1 w-full pl-12 sm:pl-16 md:pl-[90px] pr-2"
                 >
                   {item.submenu.map((subItem, subIndex) => (
                     <Link href={subItem.href} 
                       key={subIndex}
-                      className="py-0.5 text-[10px] sm:text-[11px] md:text-[13px] whitespace-nowrap text-white font-oxanium font-extralight opacity-80 hover:text-[#EA8B00] transition-colors duration-200"
+                      className="sidebar-submenu-link py-0 text-[clamp(0.625rem,1.65vh,0.8125rem)] leading-tight text-white font-oxanium font-extralight opacity-80 hover:text-[#EA8B00] transition-colors duration-200"
                     >
                       {subItem.text}
                     </Link>
@@ -247,7 +223,7 @@ export default function Side({ email , role }) {
       </ul>
       
       {/* Bottom Profile Info */}
-      <div className="w-full h-[139px] mt-auto items-start justify-center p-3 sm:p-4 md:p-6 flex flex-col ">        
+      <div className="sidebar-profile w-full h-[clamp(7rem,19vh,8.6875rem)] mt-auto items-start justify-center p-3 sm:p-4 md:p-6 flex flex-col ">        
        <div className="w-full h-12 flex flex-row items-center ">
   <Image src={accountCircle} alt="Profile Icon" width={40} height={40} className="ml-2 sm:ml-2.5 md:ml-[13px] w-8 h-8 sm:w-10 sm:h-10 md:w-12 md:h-12" /> 
   <div className="w-full h-full flex flex-col justify-start  "> 
